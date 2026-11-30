@@ -88,4 +88,7 @@ namespace CityParamNames
 
 	/** Only in PCG_City: version of the code that built the graphs (see FCityContent::GraphVersion). */
 	inline const FName GraphVersion = TEXT("GraphVersion");
+
+	/** Only in PCG_City: which CARLA assets the graphs use (see Carla::Signature in CityContent.cpp). */
+	inline const FName CarlaAssets = TEXT("CarlaAssets");
 }

@@ -18,6 +18,9 @@ Content/CityGenerator/
 │   └── SG_Parks             césped, árboles y arbustos de los parques
 ├── Materials/               M_CityColor y sus instancias MI_*
 └── Meshes/                  SM_StreetLamp, SM_Tree, SM_Bush, SM_SignCrosswalk, SM_SignYield
+
+Con CARLA en el proyecto, `Materials/` tiene también `M_CityTextured` y `MI_Road_Carla`,
+`MI_Sidewalk_Carla` y `MI_Grass_Carla`. Ver «Assets de CARLA» en el README.
 ```
 
 ## Convenio de puntos
@@ -54,7 +57,8 @@ la seed y de su posición. Por eso todos los subgrafos coinciden. (No cambies la
 nodos en *Details*: tiene que ser la misma en todos.)
 
 ### SG_Streets
-`City Street Grid.Roads` → *Static Mesh Spawner* (Cube, `MI_Road`).
+`City Street Grid.Roads` → *Static Mesh Spawner* (Cube, `MI_Road`, o `MI_Road_Carla` si están las texturas
+de CARLA).
 
 ### SG_Crosswalks
 Parámetros extra: `CrosswalksAtCrossings` (1 o 0), `CrosswalkMinSpacing` y `CrosswalkWidth`.
@@ -98,7 +102,7 @@ triángulo blanco (paso de peatones) y un triángulo rojo de 70 cm con la punta 
 blanco (ceda el paso).
 
 ### SG_Blocks
-`City Street Grid.Blocks` → *Static Mesh Spawner* (Cube, `MI_Sidewalk`). Cada manzana es una losa de
+`City Street Grid.Blocks` → *Static Mesh Spawner* (Cube, `MI_Sidewalk` o `MI_Sidewalk_Carla`). Cada manzana es una losa de
 15 cm sobre la calzada: la acera.
 
 ### SG_Buildings
@@ -134,6 +138,8 @@ lo guardan en el atributo `Zone`.
 `City Street Grid.Blocks` → **City Sidewalk Points** (`Spacing` 24 m, `Phase` 0.5, `CurbOffset` 1.4 m,
 `CornerClearance` 6 m) → **Transform Points** (giro 0 – 360°, escala uniforme 0.8 – 1.25) →
 *Static Mesh Spawner* (`SM_Tree`). Con `Phase` 0.5 los árboles quedan a medio camino entre dos farolas.
+Con CARLA, el spawner elige entre cinco árboles de CARLA (el plátano, con peso 3) y la escala pasa a
+0.6 – 0.8.
 
 ### SG_Parks
 Parámetros extra: `ParkRatio`, `ParkTreeDensity` y `ParkTreeScaleVariation`.
@@ -143,7 +149,9 @@ Parámetros extra: `ParkRatio`, `ParkTreeDensity` y `ParkTreeScaleVariation`.
    anillo de acera.
 3. `Plants` (un hueco cada 6 m, desplazado hasta un 35 %, con probabilidad `ParkTreeDensity` y escala
    `1 ± 0.5 · ParkTreeScaleVariation`) → **Transform Points** (giro 0 – 360°) → *Static Mesh Spawner*
-   (`SM_Tree` con peso 2 y `SM_Bush` con peso 1).
+   (`SM_Tree` con peso 2 y `SM_Bush` con peso 1). Con CARLA, el césped es `MI_Grass_Carla`, los árboles son
+   nueve especies de CARLA (mismo peso total que antes frente a `SM_Bush`) y *Transform Points* añade una
+   escala de 0.5 – 0.65.
 
 ## PCG_City
 
@@ -151,7 +159,8 @@ Parámetros extra: `ParkRatio`, `ParkTreeDensity` y `ParkTreeScaleVariation`.
   `ParkRatio`, `ParkTreeDensity`, `ParkTreeScaleVariation`, los seis `Zone*`, `CrosswalksAtCrossings`,
   `CrosswalkMinSpacing`, `CrosswalkWidth`, `CrosswalkSigns`, `YieldSigns` (Double; el panel los escribe,
   con los factores a 1 si la zonificación está desactivada), y `GraphVersion`
-  (la versión del código que montó los grafos).
+  (la versión del código que montó los grafos) y `CarlaAssets` (qué assets de CARLA usan; si cambia,
+  se rehacen).
 - Un *Get Graph Parameter* por parámetro y un nodo *Subgraph* por sistema. Cada nodo *Subgraph* recibe por
   sus pines de parámetro los *Graph Parameters* que tiene su subgrafo (lista `Systems` en `BuildGraphs`).
 

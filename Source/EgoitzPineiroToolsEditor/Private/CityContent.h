@@ -13,6 +13,9 @@ class UPackage;
  *   PCG_City). If a graph is missing, or the version is not this one, all the graphs are rebuilt
  *   in place. The version is only written when the build had no errors, so a failed build is
  *   tried again the next time.
+ * - Optional CARLA assets (Content/Carla of the host project): textures for the road, sidewalk and
+ *   lawn, and trees. Used when they are there, the plugin's own ones when not. Which ones were
+ *   used is stored too (CarlaAssets), so adding or removing them rebuilds the graphs.
  */
 class FCityContent
 {
@@ -29,7 +32,7 @@ public:
 	};
 
 	/** Version of the graphs this code builds. Increase it whenever BuildGraphs changes. */
-	static constexpr int32 GraphVersion = 5;
+	static constexpr int32 GraphVersion = 6;
 
 	/** Root of the generated content (long package path) and the main graph inside it. */
 	static const TCHAR* RootPath;
@@ -43,6 +46,7 @@ private:
 
 	void BuildMaterials();
 	void BuildMeshes();
+	void BuildTexturedMaterials();
 	bool AreGraphsUpToDate() const;
 	void BuildGraphs();
 	void SaveAll();

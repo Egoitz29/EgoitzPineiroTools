@@ -11,10 +11,16 @@
 #include "CityPCG/PCGCityStreetGrid.h"
 #include "CityPCG/PCGCityTrafficSigns.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "FileHelpers.h"
 #include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialExpressionComponentMask.h"
+#include "Materials/MaterialExpressionDivide.h"
+#include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
+#include "Materials/MaterialExpressionTextureSampleParameter2D.h"
+#include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "MeshDescription.h"
@@ -71,6 +77,99 @@ namespace
 		{ TEXT("MI_SignRed"), FLinearColor(0.65f, 0.02f, 0.02f) },
 		{ TEXT("MI_SignWhite"), FLinearColor(0.90f, 0.90f, 0.90f) },
 	};
+
+	/**
+	 * Optional assets of the host project: the CARLA content (CC-BY 4.0), when it is in
+	 * Content/Carla. Every one is checked on its own; whatever is missing falls back to the plugin's
+	 * own meshes and colours, so the plugin still works without them.
+	 */
+	namespace Carla
+	{
+		/** A textured surface: the CARLA textures repeated in world space (M_CityTextured), so they never stretch. */
+		struct FSurface
+		{
+			const TCHAR* Name;          // material instance in the plugin
+			const TCHAR* Fallback;      // the plain colour used without CARLA
+			const TCHAR* BaseTexture;
+			const TCHAR* NormalTexture; // nullptr: flat
+			double TileSize;            // cm covered by one repetition of the texture
+		};
+
+		const FSurface Surfaces[] =
+		{
+			{ TEXT("MI_Road_Carla"), TEXT("MI_Road"), TEXT("/Game/Carla/Static/Road/RoadsTown07/Asphalt1_Diff"), TEXT("/Game/Carla/Static/Road/RoadsTown07/Asphalt1_Norm"), 400.0 },
+			{ TEXT("MI_Sidewalk_Carla"), TEXT("MI_Sidewalk"), TEXT("/Game/Carla/Static/SideWalk/T_SideWalk_d"), nullptr, 200.0 },
+			{ TEXT("MI_Grass_Carla"), TEXT("MI_Grass"), TEXT("/Game/Carla/Static/Road/RoadsTown10HD/Grass1_Diff"), TEXT("/Game/Carla/Static/Road/RoadsTown10HD/Grass1_Norm"), 300.0 },
+		};
+
+		/** Medium trees for the sidewalks (7 - 9 m wide, 9 - 13 m tall before scaling), with weights. */
+		const TPair<const TCHAR*, int32> StreetTrees[] =
+		{
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_PlatanusBase01_A"), 3 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Maple01_M_D"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Oak01_M_D"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Wallnut01_A"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Sassafras01_A"), 1 },
+		};
+
+		/** Larger and more varied trees for the parks. The light legacy meshes only: the new ones are too heavy for a city. */
+		const TPair<const TCHAR*, int32> ParkTrees[] =
+		{
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Oak01_L_A"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Oak01_L_D"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Maple01_L_E"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Beech01_A"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_JapaneseMaple01_A"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Sassafras01_B"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Acer01_B"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_L_A"), 1 },
+			{ TEXT("/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_WhiteAsh01_A"), 1 },
+		};
+
+		/** Object path of each mesh of the list that is in the project, with its weight. */
+		TArray<TPair<FString, int32>> AvailableMeshes(TArrayView<const TPair<const TCHAR*, int32>> Meshes)
+		{
+			TArray<TPair<FString, int32>> Available;
+			for (const TPair<const TCHAR*, int32>& Mesh : Meshes)
+			{
+				if (FPackageName::DoesPackageExist(Mesh.Key))
+				{
+					Available.Emplace(FString(Mesh.Key) + TEXT(".") + FPackageName::GetShortName(Mesh.Key), Mesh.Value);
+				}
+			}
+			return Available;
+		}
+
+		bool HasTextures(const FSurface& Surface)
+		{
+			return FPackageName::DoesPackageExist(Surface.BaseTexture)
+				&& (!Surface.NormalTexture || FPackageName::DoesPackageExist(Surface.NormalTexture));
+		}
+
+		/**
+		 * Which CARLA assets the graphs can use, as one number (a bit per asset). The graphs store it
+		 * and are rebuilt when it changes: adding or removing Content/Carla updates the city.
+		 */
+		int32 Signature()
+		{
+			int32 Bits = 0;
+			int32 Bit = 0;
+			for (const FSurface& Surface : Surfaces)
+			{
+				Bits |= HasTextures(Surface) ? (1 << Bit) : 0;
+				++Bit;
+			}
+			for (TArrayView<const TPair<const TCHAR*, int32>> List : { TArrayView<const TPair<const TCHAR*, int32>>(StreetTrees), TArrayView<const TPair<const TCHAR*, int32>>(ParkTrees) })
+			{
+				for (const TPair<const TCHAR*, int32>& Mesh : List)
+				{
+					Bits |= FPackageName::DoesPackageExist(Mesh.Key) ? (1 << Bit) : 0;
+					++Bit;
+				}
+			}
+			return Bits;
+		}
+	}
 
 	/**
 	 * Street furniture on the sidewalks (City Sidewalk Points), in metres. Shared by the lamps, the
@@ -564,6 +663,7 @@ FCityContent::FReport FCityContent::Ensure(bool bRebuildGraphs)
 	FCityContent Content(Report);
 	Content.BuildMaterials();
 	Content.BuildMeshes();
+	Content.BuildTexturedMaterials();
 	if (bRebuildGraphs || !Content.AreGraphsUpToDate())
 	{
 		Content.BuildGraphs();
@@ -643,6 +743,98 @@ void FCityContent::BuildMaterials()
 		UMaterialInstanceConstant* Instance = CreateAsset<UMaterialInstanceConstant>(PackageName);
 		UMaterialEditingLibrary::SetMaterialInstanceParent(Instance, BaseMaterial);
 		UMaterialEditingLibrary::SetMaterialInstanceVectorParameterValue(Instance, TEXT("Color"), Definition.Color);
+		UMaterialEditingLibrary::UpdateMaterialInstance(Instance);
+	}
+}
+
+void FCityContent::BuildTexturedMaterials()
+{
+	bool bAnyTextures = false;
+	for (const Carla::FSurface& Surface : Carla::Surfaces)
+	{
+		bAnyTextures |= Carla::HasTextures(Surface);
+	}
+	if (!bAnyTextures)
+	{
+		return; // without CARLA the plain colours are used
+	}
+
+	// Base material: a texture and a normal map repeated in world space (X, Y) every TileSize cm.
+	// The roads and sidewalks are stretched cubes, so their own UVs would stretch the textures.
+	const FString BasePackage = MaterialsPath() / TEXT("M_CityTextured");
+	UMaterial* BaseMaterial = FindExisting<UMaterial>(BasePackage);
+	if (!BaseMaterial)
+	{
+		BaseMaterial = CreateAsset<UMaterial>(BasePackage);
+		auto Create = [BaseMaterial](UClass* Class, int32 X, int32 Y)
+		{
+			return UMaterialEditingLibrary::CreateMaterialExpression(BaseMaterial, Class, X, Y);
+		};
+
+		UMaterialExpression* WorldPosition = Create(UMaterialExpressionWorldPosition::StaticClass(), -1300, 0);
+		UMaterialExpressionComponentMask* XY = Cast<UMaterialExpressionComponentMask>(Create(UMaterialExpressionComponentMask::StaticClass(), -1100, 0));
+		XY->R = true;
+		XY->G = true;
+		XY->B = false;
+		XY->A = false;
+		UMaterialExpressionScalarParameter* TileSize = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -1100, 150));
+		TileSize->ParameterName = TEXT("TileSize");
+		TileSize->DefaultValue = 300.0f;
+		UMaterialExpression* UVs = Create(UMaterialExpressionDivide::StaticClass(), -900, 0);
+		UMaterialEditingLibrary::ConnectMaterialExpressions(WorldPosition, FString(), XY, FString());
+		UMaterialEditingLibrary::ConnectMaterialExpressions(XY, FString(), UVs, TEXT("A"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(TileSize, FString(), UVs, TEXT("B"));
+
+		UMaterialExpressionTextureSampleParameter2D* BaseTexture = Cast<UMaterialExpressionTextureSampleParameter2D>(
+			Create(UMaterialExpressionTextureSampleParameter2D::StaticClass(), -600, -150));
+		BaseTexture->ParameterName = TEXT("BaseTexture");
+		BaseTexture->Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineMaterials/DefaultDiffuse.DefaultDiffuse"));
+		BaseTexture->SamplerType = SAMPLERTYPE_Color;
+		UMaterialEditingLibrary::ConnectMaterialExpressions(UVs, FString(), BaseTexture, TEXT("UVs"));
+
+		UMaterialExpressionVectorParameter* Tint = Cast<UMaterialExpressionVectorParameter>(Create(UMaterialExpressionVectorParameter::StaticClass(), -600, -350));
+		Tint->ParameterName = TEXT("Tint");
+		Tint->DefaultValue = FLinearColor::White;
+		UMaterialExpression* Color = Create(UMaterialExpressionMultiply::StaticClass(), -300, -150);
+		UMaterialEditingLibrary::ConnectMaterialExpressions(BaseTexture, FString(), Color, TEXT("A"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Tint, FString(), Color, TEXT("B"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(Color, FString(), MP_BaseColor);
+
+		UMaterialExpressionTextureSampleParameter2D* NormalTexture = Cast<UMaterialExpressionTextureSampleParameter2D>(
+			Create(UMaterialExpressionTextureSampleParameter2D::StaticClass(), -600, 150));
+		NormalTexture->ParameterName = TEXT("NormalTexture");
+		NormalTexture->Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineMaterials/DefaultNormal.DefaultNormal"));
+		NormalTexture->SamplerType = SAMPLERTYPE_Normal;
+		UMaterialEditingLibrary::ConnectMaterialExpressions(UVs, FString(), NormalTexture, TEXT("UVs"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(NormalTexture, FString(), MP_Normal);
+
+		UMaterialExpressionScalarParameter* Roughness = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -300, 350));
+		Roughness->ParameterName = TEXT("Roughness");
+		Roughness->DefaultValue = 0.85f;
+		UMaterialEditingLibrary::ConnectMaterialProperty(Roughness, FString(), MP_Roughness);
+
+		UMaterialEditingLibrary::RecompileMaterial(BaseMaterial);
+	}
+
+	// One instance per surface whose textures are in the project
+	for (const Carla::FSurface& Surface : Carla::Surfaces)
+	{
+		const FString PackageName = MaterialsPath() / Surface.Name;
+		if (!Carla::HasTextures(Surface) || FindExisting<UMaterialInstanceConstant>(PackageName))
+		{
+			continue;
+		}
+
+		UMaterialInstanceConstant* Instance = CreateAsset<UMaterialInstanceConstant>(PackageName);
+		UMaterialEditingLibrary::SetMaterialInstanceParent(Instance, BaseMaterial);
+		UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(Instance, TEXT("BaseTexture"),
+			LoadObject<UTexture2D>(nullptr, *ObjectPathOf(Surface.BaseTexture)));
+		if (Surface.NormalTexture)
+		{
+			UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(Instance, TEXT("NormalTexture"),
+				LoadObject<UTexture2D>(nullptr, *ObjectPathOf(Surface.NormalTexture)));
+		}
+		UMaterialEditingLibrary::SetMaterialInstanceScalarParameterValue(Instance, TEXT("TileSize"), static_cast<float>(Surface.TileSize));
 		UMaterialEditingLibrary::UpdateMaterialInstance(Instance);
 	}
 }
@@ -765,7 +957,9 @@ bool FCityContent::AreGraphsUpToDate() const
 		return false;
 	}
 	const TValueOrError<double, EPropertyBagResult> Version = Parameters->GetValueDouble(CityParamNames::GraphVersion);
-	return Version.HasValue() && FMath::IsNearlyEqual(Version.GetValue(), static_cast<double>(GraphVersion));
+	const TValueOrError<double, EPropertyBagResult> CarlaAssets = Parameters->GetValueDouble(CityParamNames::CarlaAssets);
+	return Version.HasValue() && FMath::IsNearlyEqual(Version.GetValue(), static_cast<double>(GraphVersion))
+		&& CarlaAssets.HasValue() && FMath::IsNearlyEqual(CarlaAssets.GetValue(), static_cast<double>(Carla::Signature()));
 }
 
 void FCityContent::BuildGraphs()
@@ -781,6 +975,22 @@ void FCityContent::BuildGraphs()
 
 	auto MaterialPath = [](const TCHAR* Name) { return ObjectPathOf(MaterialsPath() / Name); };
 	auto MeshPath = [](const TCHAR* Name) { return ObjectPathOf(MeshesPath() / Name); };
+
+	// A road, sidewalk or lawn material: the CARLA textures if they are in the project, else the plain colour
+	auto SurfaceMaterial = [this, &MaterialPath](const TCHAR* Fallback)
+	{
+		for (const Carla::FSurface& Surface : Carla::Surfaces)
+		{
+			if (FCString::Strcmp(Surface.Fallback, Fallback) == 0 && Carla::HasTextures(Surface)
+				&& FindExisting<UMaterialInstanceConstant>(MaterialsPath() / Surface.Name))
+			{
+				return MaterialPath(Surface.Name);
+			}
+		}
+		return MaterialPath(Fallback);
+	};
+	const TArray<TPair<FString, int32>> CarlaStreetTrees = Carla::AvailableMeshes(Carla::StreetTrees);
+	const TArray<TPair<FString, int32>> CarlaParkTrees = Carla::AvailableMeshes(Carla::ParkTrees);
 
 	// A graph ready to be filled: a new asset, or the existing one emptied (same asset, same references)
 	auto StartGraph = [this, &OnError](const FString& PackageName)
@@ -849,7 +1059,7 @@ void FCityContent::BuildGraphs()
 		FGraphWriter Writer(Streets, OnError);
 		PlaceInputOutput(Writer, -1400, 400);
 		UPCGNode* Grid = AddStreetGrid(Writer);
-		UPCGNode* Spawner = AddSpawner(Writer, -350, 0, MeshEntriesText(Cube, { MaterialPath(TEXT("MI_Road")) }));
+		UPCGNode* Spawner = AddSpawner(Writer, -350, 0, MeshEntriesText(Cube, { SurfaceMaterial(TEXT("MI_Road")) }));
 		Writer.Chain(Grid, RoadsPin, { { Spawner, In, Out } });
 	}
 
@@ -925,7 +1135,7 @@ void FCityContent::BuildGraphs()
 		FGraphWriter Writer(Blocks, OnError);
 		PlaceInputOutput(Writer, -1400, 400);
 		UPCGNode* Grid = AddStreetGrid(Writer);
-		UPCGNode* Spawner = AddSpawner(Writer, -350, 0, MeshEntriesText(Cube, { MaterialPath(TEXT("MI_Sidewalk")) }));
+		UPCGNode* Spawner = AddSpawner(Writer, -350, 0, MeshEntriesText(Cube, { SurfaceMaterial(TEXT("MI_Sidewalk")) }));
 		Writer.Chain(Grid, BlocksPin, { { Spawner, In, Out } });
 	}
 
@@ -1018,12 +1228,16 @@ void FCityContent::BuildGraphs()
 
 		UPCGNode* Variation = Writer.AddStandard(TEXT("PCGTransformPointsSettings"), 0, 0);
 		Writer.Set(Variation, TEXT("RotationMax"), TEXT("(Pitch=0.0,Yaw=360.0,Roll=0.0)"));
-		Writer.Set(Variation, TEXT("ScaleMin"), TEXT("(X=0.8,Y=0.8,Z=0.8)"));
-		Writer.Set(Variation, TEXT("ScaleMax"), TEXT("(X=1.25,Y=1.25,Z=1.25)"));
+		// The CARLA trees are real size (7 - 9 m wide): scaled down so the crowns fit over a 3 m sidewalk
+		const bool bCarlaTrees = !CarlaStreetTrees.IsEmpty();
+		Writer.Set(Variation, TEXT("ScaleMin"), bCarlaTrees ? TEXT("(X=0.6,Y=0.6,Z=0.6)") : TEXT("(X=0.8,Y=0.8,Z=0.8)"));
+		Writer.Set(Variation, TEXT("ScaleMax"), bCarlaTrees ? TEXT("(X=0.8,Y=0.8,Z=0.8)") : TEXT("(X=1.25,Y=1.25,Z=1.25)"));
 		Writer.Set(Variation, TEXT("bUniformScale"), TEXT("True"));
 		Writer.Refresh(Variation);
 
-		UPCGNode* Spawner = AddSpawner(Writer, 350, 0, MeshEntriesText(MeshPath(TEXT("SM_Tree")), {}));
+		UPCGNode* Spawner = AddSpawner(Writer, 350, 0, bCarlaTrees
+			? WeightedMeshEntriesText(CarlaStreetTrees)
+			: MeshEntriesText(MeshPath(TEXT("SM_Tree")), {}));
 		Writer.Connect(Grid, BlocksPin, Points, BlocksPin);
 		Writer.Chain(Points, PointsPin, { { Variation, In, Out }, { Spawner, In, Out } });
 	}
@@ -1040,17 +1254,38 @@ void FCityContent::BuildGraphs()
 		UPCGNode* GetTreeDensity = Writer.AddGetParameter(Param::ParkTreeDensity, -750, 300);
 		UPCGNode* GetScaleVariation = Writer.AddGetParameter(Param::ParkTreeScaleVariation, -750, 450);
 		UPCGNode* ParkNode = Writer.Add(UPCGCityParkSettings::StaticClass(), -400, 0);
-		UPCGNode* LawnSpawner = AddSpawner(Writer, 0, -200, MeshEntriesText(Cube, { MaterialPath(TEXT("MI_Grass")) }));
+		UPCGNode* LawnSpawner = AddSpawner(Writer, 0, -200, MeshEntriesText(Cube, { SurfaceMaterial(TEXT("MI_Grass")) }));
 
-		// Random yaw for every plant; its size already comes from City Park
+		// Random yaw for every plant; its size already comes from City Park. The CARLA trees are real
+		// size (8 - 16 m wide) for holes 6 m apart: scaled down, still wider than the plugin's tree.
+		const bool bCarlaTrees = !CarlaParkTrees.IsEmpty();
 		UPCGNode* Rotation = Writer.AddStandard(TEXT("PCGTransformPointsSettings"), 0, 150);
 		Writer.Set(Rotation, TEXT("RotationMax"), TEXT("(Pitch=0.0,Yaw=360.0,Roll=0.0)"));
+		if (bCarlaTrees)
+		{
+			Writer.Set(Rotation, TEXT("ScaleMin"), TEXT("(X=0.5,Y=0.5,Z=0.5)"));
+			Writer.Set(Rotation, TEXT("ScaleMax"), TEXT("(X=0.65,Y=0.65,Z=0.65)"));
+			Writer.Set(Rotation, TEXT("bUniformScale"), TEXT("True"));
+		}
 		Writer.Refresh(Rotation);
 
-		// Two trees for every bush, chosen from the seed
+		// Two trees for every bush, chosen from the seed (with CARLA, the trees share those two parts)
 		TArray<TPair<FString, int32>> PlantMeshes;
-		PlantMeshes.Emplace(MeshPath(TEXT("SM_Tree")), 2);
-		PlantMeshes.Emplace(MeshPath(TEXT("SM_Bush")), 1);
+		if (bCarlaTrees)
+		{
+			int32 TreeWeight = 0;
+			for (const TPair<FString, int32>& Tree : CarlaParkTrees)
+			{
+				TreeWeight += Tree.Value;
+			}
+			PlantMeshes = CarlaParkTrees;
+			PlantMeshes.Emplace(MeshPath(TEXT("SM_Bush")), FMath::Max(TreeWeight / 2, 1));
+		}
+		else
+		{
+			PlantMeshes.Emplace(MeshPath(TEXT("SM_Tree")), 2);
+			PlantMeshes.Emplace(MeshPath(TEXT("SM_Bush")), 1);
+		}
 		UPCGNode* PlantSpawner = AddSpawner(Writer, 350, 150, WeightedMeshEntriesText(PlantMeshes));
 
 		Writer.Connect(Grid, ParkBlocksPin, ParkNode, BlocksPin);
@@ -1136,6 +1371,7 @@ void FCityContent::BuildGraphs()
 		if (Report.Errors.Num() == ErrorsBefore)
 		{
 			Writer.AddParameter(Param::GraphVersion, static_cast<double>(GraphVersion));
+			Writer.AddParameter(Param::CarlaAssets, static_cast<double>(Carla::Signature()));
 		}
 	}
 }

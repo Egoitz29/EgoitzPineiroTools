@@ -175,6 +175,28 @@ EgoitzPineiroTools/
 Los nodos están en un módulo **Runtime** para que existan también en una build empaquetada. El panel está en
 un módulo **Editor**, que nunca llega a la build final.
 
+### Assets de CARLA (opcionales)
+
+Si el proyecto tiene el contenido de [CARLA](https://carla.org) en `Content/Carla`, el generador lo usa; si
+no, sigue con sus propias mallas y colores. Cada asset se comprueba por separado:
+
+- **Calzada, acera y césped:** las texturas `Asphalt1_Diff/Norm`, `T_SideWalk_d` y `Grass1_Diff/Norm`, en
+  `MI_Road_Carla`, `MI_Sidewalk_Carla` y `MI_Grass_Carla`. Estas instancias son de `M_CityTextured`, que
+  repite la textura según la posición en el mundo (cada 4, 2 y 3 m). Así no se estira en las cajas
+  escaladas de calles y manzanas, como pasaría con los materiales originales de CARLA.
+- **Árboles de las aceras:** plátano (peso 3), arce, roble, nogal y sasafrás de
+  `Vegetation/00_LegacyAssets/Trees`, a escala 0.6 – 0.8 para que la copa quepa sobre la acera.
+- **Árboles de los parques:** nueve especies de la misma carpeta, a escala 0.5 – 0.65, y `SM_Bush` en
+  la misma proporción que antes (dos árboles por arbusto).
+
+Solo se usan los árboles de `00_LegacyAssets`, que son ligeros (de 800 a 15 000 triángulos). Los de
+`Vegetation/Trees` tienen entre 130 000 y 3,2 millones de triángulos y serían demasiado pesados para una
+ciudad entera. `PCG_City` guarda qué assets de CARLA usó (`CarlaAssets`): si se añaden o se quitan,
+la siguiente generación rehace los grafos.
+
+Los assets de CARLA son © CARLA Team (Computer Vision Center, UAB) y tienen licencia
+[Creative Commons Attribution 4.0](http://creativecommons.org/licenses/by/4.0/). No están dentro del plugin.
+
 ## Ampliar
 
 - **Un tipo de mobiliario nuevo** (bancos, papeleras…): copia la parte de `SG_Trees` en
