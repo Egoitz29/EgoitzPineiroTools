@@ -1,7 +1,7 @@
 # EgoitzPineiroTools · Generador procedural de ciudades
 
 Plugin de Unreal Engine 5.8 que genera ciudades pequeñas con el PCG Framework: red de calles, manzanas
-con acera, pasos de peatones, señales de tráfico, edificios, parques, farolas y árboles. Los ingenieros de escenarios lo manejan desde un panel propio del
+con acera, pasos de peatones, señales de tráfico, semáforos, edificios, parques, farolas y árboles. Los ingenieros de escenarios lo manejan desde un panel propio del
 editor, sin abrir ningún grafo. Con la misma seed y los mismos parámetros sale siempre la misma ciudad.
 
 ## Instalación
@@ -53,7 +53,9 @@ todas las instancias. Dos ciudades con la misma huella son la misma ciudad.
 | Distancia mínima en calles largas (m) | `CrosswalkMinSpacing` | 20 – 1000 | Las calles largas tienen pasos intermedios: tantos como quepan a esta distancia como mínimo (Floor(largo / distancia) − 1). |
 | Ancho del paso (m) | `CrosswalkWidth` | 2 – 8 | Largo de las franjas del paso, en el sentido de la circulación. |
 | Señales: paso de peatones | `CrosswalkSigns` | sí / no | Una señal de paso de peatones en la acera, antes de cada paso al que llegan los coches. |
-| Señales: ceda el paso en los cruces | `YieldSigns` | sí / no | Una señal de ceda el paso antes de cada cruce en las calles norte-sur (eje Y). Las calles este-oeste tienen prioridad. |
+| Señales: ceda el paso en los cruces | `YieldSigns` | sí / no | Una señal de ceda el paso antes de cada cruce sin semáforo en las calles norte-sur (eje Y). Las calles este-oeste tienen prioridad. |
+| Semáforos en el centro | `TrafficLights` | sí / no | Un semáforo en cada llegada de los cruces cercanos al centro. Esos cruces no llevan ceda el paso. |
+| Radio con semáforos (m) | `TrafficLightRadius` | 0 – 3000 | Los cruces a menos de esta distancia del centro tienen semáforos. Con 3000, todos. |
 | Manzanas que son parque (0-1) | `ParkRatio` | 0 – 1 | Parte de las manzanas que son parque en lugar de edificarse. |
 | Densidad de árboles (0-1) | `ParkTreeDensity` | 0 – 1 | Parte de los huecos del parque (uno cada 6 m) que tienen un árbol o un arbusto. |
 | Variación de escala (0-1) | `ParkTreeScaleVariation` | 0 – 1 | Diferencia de tamaño de la vegetación de los parques: con 1, de la mitad a una vez y media. |
@@ -78,7 +80,8 @@ Cada subgrafo empieza igual:  CitySize, BlockSize (y ParkRatio) ─► City Stre
 
 SG_Crosswalks: Roads ─► City Crosswalks ─► Static Mesh Spawner
 SG_TrafficSigns: Roads + Blocks ─► City Traffic Signs ─┬─► CrosswalkSigns ─► Static Mesh Spawner (paso de peatones)
-                                                       └─► YieldSigns     ─► Static Mesh Spawner (ceda el paso)
+                                                       ├─► YieldSigns     ─► Static Mesh Spawner (ceda el paso)
+                                                       └─► TrafficLights  ─► Static Mesh Spawner (semáforo)
 SG_Buildings:  UrbanBlocks ─► City Lots ─► Density Filter ─► City Buildings ─► Transform Points ─► Self Pruning ─► Static Mesh Spawner
 SG_Trees:      Blocks ─► City Sidewalk Points ─► Transform Points ─► Static Mesh Spawner
 SG_Parks:      ParkBlocks ─► City Park ─┬─► Lawns ─► Static Mesh Spawner (césped)
@@ -109,6 +112,12 @@ SG_Parks:      ParkBlocks ─► City Park ─┬─► Lawns ─► Static Mesh
   libre. Las reglas están en `CityStreetRules::StreetSigns`, que usa los mismos pasos de peatones
   (`CrosswalkCenters`) y el mismo mobiliario (`FurniturePositions`) que los otros subgrafos. En el borde
   de la ciudad no hay acera exterior, así que ese lado no lleva señales.
+- **Semáforos.** Los cruces a menos de `TrafficLightRadius` del centro de la ciudad están regulados: cada
+  calle que llega a ellos, en los dos ejes, tiene un semáforo en la línea de detención (antes del paso de
+  peatones del cruce), en la acera de la derecha y mirando a los conductores. Esos cruces no llevan ceda el
+  paso, y su paso de peatones no lleva señal propia. Así el centro queda regulado por semáforos y la
+  periferia por prioridad y ceda el paso. Lo decide el mismo nodo, *City Traffic Signs*, con las mismas
+  reglas de colocación que las señales.
 - **Zonificación.** *City Lots* y *City Buildings* calculan para cada parcela un gradiente `Zone`: 1 en el
   centro de la ciudad y 0 en la periferia, con un paso suave alrededor de `ZoneRadius` cuya anchura marca
   `ZoneTransition`. Lo guardan como atributo y lo usan para interpolar entre los factores de la periferia y
@@ -146,7 +155,7 @@ Todo lo que genera la herramienta vive dentro de un actor con el tag `EPT_CityGe
 `Content/CityGenerator` no se edita a mano. Lo crea `FCityContent` la primera vez que se genera una ciudad:
 
 - Materiales (`M_CityColor` y sus instancias) y mallas (`SM_StreetLamp`, `SM_Tree`, `SM_Bush`,
-  `SM_SignCrosswalk`, `SM_SignYield`): se crean si faltan.
+  `SM_SignCrosswalk`, `SM_SignYield`, `SM_TrafficLight`): se crean si faltan.
 - Grafos (`PCG_City` y `Subgraphs/SG_*`): llevan la versión del código que los montó, en el parámetro
   `GraphVersion` de `PCG_City`. Si falta un grafo o la versión no coincide, se vuelven a montar todos.
   **Rehacer grafos**, en el panel, los vuelve a montar a la fuerza.

@@ -10,14 +10,14 @@ Content/CityGenerator/
 ├── Subgraphs/
 │   ├── SG_Streets           calzada
 │   ├── SG_Crosswalks        pasos de peatones
-│   ├── SG_TrafficSigns      señales de tráfico
+│   ├── SG_TrafficSigns      señales de tráfico y semáforos
 │   ├── SG_Blocks            manzanas (acera)
 │   ├── SG_Buildings         parcelas, densidad y edificios
 │   ├── SG_StreetLamps       farolas
 │   ├── SG_Trees             árboles de las aceras
 │   └── SG_Parks             césped, árboles y arbustos de los parques
 ├── Materials/               M_CityColor y sus instancias MI_*
-└── Meshes/                  SM_StreetLamp, SM_Tree, SM_Bush, SM_SignCrosswalk, SM_SignYield
+└── Meshes/                  SM_StreetLamp, SM_Tree, SM_Bush, SM_SignCrosswalk, SM_SignYield, SM_TrafficLight
 
 Con CARLA en el proyecto, `Materials/` tiene también `M_CityTextured` y `MI_Road_Carla`,
 `MI_Sidewalk_Carla` y `MI_Grass_Carla`. Ver «Assets de CARLA» en el README.
@@ -39,7 +39,7 @@ puntos de mobiliario tienen escala 1, para que las mallas conserven su tamaño.
 | City Buildings | `Lots` | `Buildings` | `Height`, `Floors`, `Zone` | `BuildingHeight`, `BuildingVariation`, `ZoneRadius`, `ZoneTransition`, `CenterHeightFactor` ← `ZoneCenterHeight`, `PeripheryHeightFactor` ← `ZonePeripheryHeight` |
 | City Sidewalk Points | `Blocks` | `Points` | `BlockID`, `Side` | — |
 | City Crosswalks | `Roads` | `Crosswalks` | `Axis` | `AtCrossings` ← `CrosswalksAtCrossings`, `MinSpacing` ← `CrosswalkMinSpacing`, `CrosswalkWidth` |
-| City Traffic Signs | `Roads`, `Blocks` | `CrosswalkSigns`, `YieldSigns` | `Axis` | `CrosswalkSigns`, `YieldSigns`, `AtCrossings` ← `CrosswalksAtCrossings`, `MinSpacing` ← `CrosswalkMinSpacing`, `CrosswalkWidth` |
+| City Traffic Signs | `Roads`, `Blocks` | `CrosswalkSigns`, `YieldSigns`, `TrafficLights` | `Axis` | `CrosswalkSigns`, `YieldSigns`, `TrafficLights`, `TrafficLightRadius`, `AtCrossings` ← `CrosswalksAtCrossings`, `MinSpacing` ← `CrosswalkMinSpacing`, `CrosswalkWidth` |
 | City Park | `Blocks` | `Lawns`, `Plants` | Plants: `BlockID` | `TreeDensity` ← `ParkTreeDensity`, `ScaleVariation` ← `ParkTreeScaleVariation` |
 
 Los parámetros se conectan a las propiedades del mismo nombre (pines de override de PCG). Las demás
@@ -72,13 +72,14 @@ franjas de 0.5 m, separadas 0.5 m, a lo ancho de la calzada (a 0.5 m de cada bor
 `CrosswalkWidth` de largo en el sentido de la circulación, pintadas 1 cm por encima de la calzada.
 
 ### SG_TrafficSigns
-Parámetros extra: `CrosswalkSigns` y `YieldSigns` (1 o 0), y los tres de los pasos de peatones
+Parámetros extra: `CrosswalkSigns`, `YieldSigns` y `TrafficLights` (1 o 0), `TrafficLightRadius` (m), y
+los tres de los pasos de peatones
 (`CrosswalksAtCrossings`, `CrosswalkMinSpacing`, `CrosswalkWidth`), para que las señales coincidan con las
 franjas.
 
 `City Street Grid.Roads` y `City Street Grid.Blocks` → **City Traffic Signs** →
-`CrosswalkSigns` → *Static Mesh Spawner* (`SM_SignCrosswalk`) y `YieldSigns` → *Static Mesh Spawner*
-(`SM_SignYield`).
+`CrosswalkSigns` → *Static Mesh Spawner* (`SM_SignCrosswalk`), `YieldSigns` → *Static Mesh Spawner*
+(`SM_SignYield`) y `TrafficLights` → *Static Mesh Spawner* (`SM_TrafficLight`).
 
 *City Traffic Signs* se salta los cruces y recorre cada calle en los dos sentidos. Se circula por la
 derecha: las señales de cada sentido van en la acera de la derecha (la manzana de ese lado; en el borde de
@@ -88,9 +89,14 @@ conductores. `CityStreetRules::StreetSigns` decide dónde:
 - **Paso de peatones** (`CrosswalkSigns`): `Setback` (0.5 m) antes de cada paso de
   `CityStreetRules::CrosswalkCenters`. El paso del principio de la calle no lleva: los coches acaban de
   salir del cruce.
-- **Ceda el paso** (`YieldSigns`): en las calles del eje `YieldAxis` (1 = norte-sur), `Setback` antes del
-  paso de peatones del final de la calle, o antes del cruce si no hay paso. Ese paso ya no lleva señal de
-  paso de peatones. Las calles del otro eje tienen prioridad.
+- **Cómo se regula cada cruce.** Para cada sentido, el nodo mira el cruce al que llega la calle:
+  - A menos de `TrafficLightRadius` del centro (y con `TrafficLights` a 1): **semáforo**, en todas las
+    calles que llegan a él.
+  - Si no: **ceda el paso** (`YieldSigns`) en las calles del eje `YieldAxis` (1 = norte-sur); las del otro
+    eje tienen prioridad.
+
+  El semáforo o la señal de ceda el paso van `Setback` antes del paso de peatones del final de la calle (la
+  línea de detención), o antes del cruce si no hay paso. Ese paso ya no lleva señal de paso de peatones.
 - **Mobiliario.** El nodo calcula las farolas y los árboles de esa acera con
   `CityStreetRules::FurniturePositions` (la misma función que *City Sidewalk Points*, con `Spacing` 24 m,
   `CornerClearance` 6 m y `Phase` 0 y 0.5, que pone `BuildGraphs`). Si una señal queda a menos de
@@ -99,7 +105,8 @@ conductores. `CityStreetRules::StreetSigns` decide dónde:
 
 Las mallas son un poste de 2.5 m con la placa delante, mirando a +X: un cuadrado azul de 60 cm con un
 triángulo blanco (paso de peatones) y un triángulo rojo de 70 cm con la punta hacia abajo y el interior
-blanco (ceda el paso).
+blanco (ceda el paso). El semáforo es un poste de 3.2 m con una caja negra de 1 m y tres luces
+redondas (roja, ámbar y verde) que miran a +X.
 
 ### SG_Blocks
 `City Street Grid.Blocks` → *Static Mesh Spawner* (Cube, `MI_Sidewalk` o `MI_Sidewalk_Carla`). Cada manzana es una losa de
@@ -157,7 +164,8 @@ Parámetros extra: `ParkRatio`, `ParkTreeDensity` y `ParkTreeScaleVariation`.
 
 - *Graph Parameters*: `CitySize`, `BlockSize`, `BuildingDensity`, `BuildingHeight`, `BuildingVariation`,
   `ParkRatio`, `ParkTreeDensity`, `ParkTreeScaleVariation`, los seis `Zone*`, `CrosswalksAtCrossings`,
-  `CrosswalkMinSpacing`, `CrosswalkWidth`, `CrosswalkSigns`, `YieldSigns` (Double; el panel los escribe,
+  `CrosswalkMinSpacing`, `CrosswalkWidth`, `CrosswalkSigns`, `YieldSigns`, `TrafficLights`,
+  `TrafficLightRadius` (Double; el panel los escribe,
   con los factores a 1 si la zonificación está desactivada), y `GraphVersion`
   (la versión del código que montó los grafos) y `CarlaAssets` (qué assets de CARLA usan; si cambia,
   se rehacen).

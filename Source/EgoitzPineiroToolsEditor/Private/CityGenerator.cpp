@@ -121,6 +121,8 @@ bool FCityGenerator::Generate(bool bFullRebuild, FText& OutMessage)
 
 	SetParameter(CityParamNames::CrosswalkSigns, Params.bCrosswalkSigns ? 1.0 : 0.0);
 	SetParameter(CityParamNames::YieldSigns, Params.bYieldSigns ? 1.0 : 0.0);
+	SetParameter(CityParamNames::TrafficLights, Params.bTrafficLights ? 1.0 : 0.0);
+	SetParameter(CityParamNames::TrafficLightRadius, Params.TrafficLightRadius);
 
 	PCG->Seed = Params.Seed;
 	PCG->GenerateLocal(/*bForce=*/true);

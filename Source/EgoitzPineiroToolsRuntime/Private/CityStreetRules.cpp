@@ -103,23 +103,25 @@ namespace CityStreetRules
 		const double EndCrosswalk = StreetLength - CrosswalkGap - HalfWidth;
 		const bool bHasEndCrosswalk = Rules.bAtCrossings && !Crosswalks.IsEmpty() && FMath::IsNearlyEqual(Crosswalks.Last(), EndCrosswalk, 1.0);
 
+		const bool bControlledEnd = Rules.EndControl != EEndControl::None;
 		if (Rules.bCrosswalkSigns)
 		{
 			for (const double Center : Crosswalks)
 			{
 				const bool bIsEndCrosswalk = bHasEndCrosswalk && FMath::IsNearlyEqual(Center, EndCrosswalk, 1.0);
-				if (bIsEndCrosswalk && Rules.bYieldAtEnd)
+				if (bIsEndCrosswalk && bControlledEnd)
 				{
-					continue; // the yield sign stands there
+					continue; // the yield sign or the traffic light stands there
 				}
 				AddSign(Center - HalfWidth - Setback, ESignType::Crosswalk);
 			}
 		}
 
-		if (Rules.bYieldAtEnd)
+		if (bControlledEnd)
 		{
+			// The stop line: before the crosswalk next to the crossing, or before the crossing itself
 			const double Stop = bHasEndCrosswalk ? EndCrosswalk - HalfWidth : StreetLength;
-			AddSign(Stop - Setback, ESignType::Yield);
+			AddSign(Stop - Setback, Rules.EndControl == EEndControl::TrafficLight ? ESignType::TrafficLight : ESignType::Yield);
 		}
 
 		Signs.Sort([](const FStreetSign& A, const FStreetSign& B) { return A.Distance < B.Distance; });

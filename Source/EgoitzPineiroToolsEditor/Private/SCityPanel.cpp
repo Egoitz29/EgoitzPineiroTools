@@ -204,9 +204,30 @@ void SCityPanel::Construct(const FArguments& InArgs)
 				SNew(SCheckBox)
 				.IsChecked_Lambda([this]() { return Generator->Params.bYieldSigns ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { Generator->Params.bYieldSigns = State == ECheckBoxState::Checked; OnParameterCommitted(); })
-				.ToolTipText(LOCTEXT("YieldSignsTip", "Una señal de ceda el paso antes de cada cruce en las calles norte-sur (eje Y). Las calles este-oeste tienen prioridad."))
+				.ToolTipText(LOCTEXT("YieldSignsTip", "Una señal de ceda el paso antes de cada cruce sin semáforo en las calles norte-sur (eje Y). Las calles este-oeste tienen prioridad."))
 				[
 					SNew(STextBlock).Text(LOCTEXT("YieldSigns", "Ceda el paso en los cruces"))
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return Generator->Params.bTrafficLights ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { Generator->Params.bTrafficLights = State == ECheckBoxState::Checked; OnParameterCommitted(); })
+				.ToolTipText(LOCTEXT("TrafficLightsTip", "Semáforos en todas las llegadas de los cruces cercanos al centro. Esos cruces no llevan ceda el paso."))
+				[
+					SNew(STextBlock).Text(LOCTEXT("TrafficLights", "Semáforos en el centro"))
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SVerticalBox)
+				.IsEnabled_Lambda([this]() { return Generator->Params.bTrafficLights; })
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					MakeParameterRow(LOCTEXT("TrafficLightRadius", "Radio con semáforos (m)"),
+						LOCTEXT("TrafficLightRadiusTip", "Los cruces a menos de esta distancia del centro de la ciudad tienen semáforos. Con 3000, todos."),
+						Params.TrafficLightRadius, 0.0, 3000.0, 10.0)
 				]
 			]
 

@@ -7,17 +7,21 @@
  * Traffic signs on the sidewalks, for traffic that drives on the right.
  *
  * For each street and each direction of its traffic, CityStreetRules::StreetSigns decides the
- * signs: a pedestrian crossing sign before every crosswalk the drivers reach, and a yield sign
- * before the crossing at the end of the streets along YieldAxis (the other streets have
- * priority). Each sign stands on the sidewalk to the right of its lane, CurbOffset in from the
- * kerb, facing the drivers, and clear of the lamps and the trees.
+ * signs: a pedestrian crossing sign before every crosswalk the drivers reach, and how the crossing
+ * at the end of the street is controlled:
+ * - Crossings closer than TrafficLightRadius to the city centre have a traffic light on every
+ *   street that reaches them (TrafficLights).
+ * - The other crossings: a yield sign on the streets along YieldAxis (YieldSigns); the streets of
+ *   the other axis have priority.
+ * Each sign or light stands on the sidewalk to the right of its lane, CurbOffset in from the kerb,
+ * facing the drivers, and clear of the lamps and the trees.
  *
  * The crosswalk settings must be the ones of City Crosswalks, so the signs match the stripes; the
  * furniture settings, the ones of the City Sidewalk Points that place lamps and trees.
  *
  * Inputs: Roads (the streets) and Blocks (the sidewalks; a street side without a block, at the edge
- * of the city, gets no signs). Outputs: CrosswalkSigns and YieldSigns, points with scale 1 and the
- * pivot on the sidewalk. Attribute Axis (0 = street along X, 1 = along Y).
+ * of the city, gets no signs). Outputs: CrosswalkSigns, YieldSigns and TrafficLights, points with
+ * scale 1 and the pivot on the sidewalk. Attribute Axis (0 = street along X, 1 = along Y).
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural))
 class EGOITZPINEIROTOOLSRUNTIME_API UPCGCityTrafficSignsSettings : public UPCGSettings
@@ -46,7 +50,15 @@ public:
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Settings, meta = (PCG_Overridable, ClampMin = "0.0", ClampMax = "1.0"))
 	double YieldSigns = 1.0;
 
-	/** Streets that give way at the crossings: 0 = along X, 1 = along Y. The others have priority. */
+	/** 1 = traffic lights at the crossings closer than TrafficLightRadius to the centre; 0 = none. Connect TrafficLights here. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Settings, meta = (PCG_Overridable, ClampMin = "0.0", ClampMax = "1.0"))
+	double TrafficLights = 1.0;
+
+	/** Crossings closer than this to the city centre (the world origin) have traffic lights, in metres. Connect TrafficLightRadius here. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Settings, meta = (PCG_Overridable, ClampMin = "0.0", ForceUnits = "m"))
+	double TrafficLightRadius = 150.0;
+
+	/** Streets that give way at the crossings without traffic lights: 0 = along X, 1 = along Y. The others have priority. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Settings, meta = (PCG_Overridable, ClampMin = "0", ClampMax = "1"))
 	int32 YieldAxis = 1;
 

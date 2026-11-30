@@ -34,6 +34,8 @@ struct FCityParams
 	// Traffic signs
 	bool bCrosswalkSigns = true;
 	bool bYieldSigns = true;
+	bool bTrafficLights = true;
+	double TrafficLightRadius = 150.0;
 
 	/** Keeps every value inside the range the panel offers. */
 	void Clamp()
@@ -55,6 +57,7 @@ struct FCityParams
 		ZonePeripheryDensity = FMath::Clamp(ZonePeripheryDensity, 0.0, 2.0);
 		CrosswalkMinSpacing = FMath::Clamp(CrosswalkMinSpacing, 20.0, 1000.0);
 		CrosswalkWidth = FMath::Clamp(CrosswalkWidth, 2.0, 8.0);
+		TrafficLightRadius = FMath::Clamp(TrafficLightRadius, 0.0, 3000.0);
 	}
 };
 
@@ -85,6 +88,8 @@ namespace CityParamNames
 	inline const FName CrosswalkWidth = TEXT("CrosswalkWidth");
 	inline const FName CrosswalkSigns = TEXT("CrosswalkSigns"); // 1 or 0
 	inline const FName YieldSigns = TEXT("YieldSigns");         // 1 or 0
+	inline const FName TrafficLights = TEXT("TrafficLights");   // 1 or 0
+	inline const FName TrafficLightRadius = TEXT("TrafficLightRadius");
 
 	/** Only in PCG_City: version of the code that built the graphs (see FCityContent::GraphVersion). */
 	inline const FName GraphVersion = TEXT("GraphVersion");

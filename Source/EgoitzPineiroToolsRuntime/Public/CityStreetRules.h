@@ -38,8 +38,17 @@ namespace CityStreetRules
 
 	enum class ESignType : uint8
 	{
-		Crosswalk, // pedestrian crossing ahead
-		Yield,     // give way at the crossing ahead
+		Crosswalk,    // pedestrian crossing ahead
+		Yield,        // give way at the crossing ahead
+		TrafficLight, // traffic light at the crossing ahead
+	};
+
+	/** How the crossing at the end of a street is controlled, for the traffic that reaches it. */
+	enum class EEndControl : uint8
+	{
+		None,         // the street has priority
+		Yield,        // a yield sign
+		TrafficLight, // a traffic light
 	};
 
 	struct FStreetSign
@@ -57,8 +66,8 @@ namespace CityStreetRules
 		bool bAtCrossings = true;
 		double MinSpacing = 6000.0;
 
-		bool bCrosswalkSigns = true; // a sign before every crosswalk the traffic reaches
-		bool bYieldAtEnd = false;    // the street gives way at the crossing it ends in
+		bool bCrosswalkSigns = true;               // a sign before every crosswalk the traffic reaches
+		EEndControl EndControl = EEndControl::None; // the crossing the street ends in
 
 		/** Distance between a sign and the crosswalk (or the crossing) it announces. */
 		double Setback = 50.0;
@@ -73,8 +82,9 @@ namespace CityStreetRules
 	 * Traffic signs for one direction of the traffic of a street, in order. The street is
 	 * symmetric, so the same call serves both directions; only the furniture changes.
 	 *
-	 * - Yield (bYieldAtEnd): before the crossing the street ends in, or before the crosswalk next to
-	 *   it if there is one. That crosswalk then needs no crosswalk sign of its own.
+	 * - Yield or TrafficLight (EndControl): before the crossing the street ends in, or before the
+	 *   crosswalk next to it if there is one (the stop line). That crosswalk then needs no crosswalk
+	 *   sign of its own: the yield sign or the traffic light already stops the drivers there.
 	 * - Crosswalk (bCrosswalkSigns): before every other crosswalk. The crosswalk at the start of the
 	 *   street gets none: the drivers have just come out of the crossing.
 	 *

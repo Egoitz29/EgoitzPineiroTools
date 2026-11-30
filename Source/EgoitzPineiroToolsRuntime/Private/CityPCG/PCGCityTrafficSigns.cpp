@@ -67,7 +67,7 @@ namespace
 #if WITH_EDITOR
 FText UPCGCityTrafficSignsSettings::GetNodeTooltipText() const
 {
-	return LOCTEXT("Tooltip", "Pedestrian crossing signs before the crosswalks and yield signs before the crossings, on the sidewalk to the right of each lane.");
+	return LOCTEXT("Tooltip", "Pedestrian crossing signs before the crosswalks, and traffic lights (in the centre) or yield signs before the crossings, on the sidewalk to the right of each lane.");
 }
 #endif
 
@@ -84,6 +84,7 @@ TArray<FPCGPinProperties> UPCGCityTrafficSignsSettings::OutputPinProperties() co
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace(CityPCGNames::CrosswalkSignsPin, EPCGDataType::Point);
 	Pins.Emplace(CityPCGNames::YieldSignsPin, EPCGDataType::Point);
+	Pins.Emplace(CityPCGNames::TrafficLightsPin, EPCGDataType::Point);
 	return Pins;
 }
 
@@ -105,6 +106,8 @@ bool FPCGCityTrafficSignsElement::ExecuteInternal(FPCGContext* Context) const
 
 	const bool bCrosswalkSigns = Settings->CrosswalkSigns > 0.5;
 	const bool bYieldSigns = Settings->YieldSigns > 0.5;
+	const bool bTrafficLights = Settings->TrafficLights > 0.5;
+	const double TrafficLightRadius = FMath::Max(Settings->TrafficLightRadius, 0.0) * 100.0;
 	const double CurbOffset = FMath::Max(Settings->CurbOffset, 0.0) * 100.0;
 	const double FurnitureSpacing = FMath::Max(Settings->FurnitureSpacing, 1.0) * 100.0;
 	const double FurnitureClearance = FMath::Max(Settings->FurnitureCornerClearance, 0.0) * 100.0;
@@ -117,8 +120,8 @@ bool FPCGCityTrafficSignsElement::ExecuteInternal(FPCGContext* Context) const
 	Rules.Setback = FMath::Max(Settings->Setback, 0.0) * 100.0;
 	Rules.FurnitureClearance = FMath::Max(Settings->FurnitureClearance, 0.0) * 100.0;
 
-	TArray<FSignPoint> Found[2]; // indexed by CityStreetRules::ESignType
-	if (bCrosswalkSigns || bYieldSigns)
+	TArray<FSignPoint> Found[3]; // indexed by CityStreetRules::ESignType
+	if (bCrosswalkSigns || bYieldSigns || bTrafficLights)
 	{
 		for (const CityPCG::FCityBox& Road : Roads)
 		{
@@ -134,13 +137,23 @@ bool FPCGCityTrafficSignsElement::ExecuteInternal(FPCGContext* Context) const
 			const FVector2D Forward = bAlongX ? FVector2D(1.0, 0.0) : FVector2D(0.0, 1.0);
 			const FVector2D Start = FVector2D(Road.Center) - 0.5 * Length * Forward;
 
-			Rules.bYieldAtEnd = bYieldSigns && Axis == Settings->YieldAxis;
-
 			// Both directions. Traffic drives on the right: the sign stands on the sidewalk to the right of its lane.
 			for (const double Direction : { 1.0, -1.0 })
 			{
 				const FVector2D Travel = Forward * Direction;
 				const FVector2D Right(Travel.Y, -Travel.X);
+
+				// The crossing this direction ends in: traffic lights near the centre, else a yield sign on the yield axis
+				const FVector2D EndCrossing = FVector2D(Road.Center) + Travel * 0.5 * (Length + RoadWidth);
+				Rules.EndControl = CityStreetRules::EEndControl::None;
+				if (bTrafficLights && EndCrossing.Size() <= TrafficLightRadius)
+				{
+					Rules.EndControl = CityStreetRules::EEndControl::TrafficLight;
+				}
+				else if (bYieldSigns && Axis == Settings->YieldAxis)
+				{
+					Rules.EndControl = CityStreetRules::EEndControl::Yield;
+				}
 
 				// The sidewalk on that side is the block next to the street, as long as the street
 				const FVector2D BlockCenter = FVector2D(Road.Center) + Right * 0.5 * (RoadWidth + Length);
@@ -173,8 +186,8 @@ bool FPCGCityTrafficSignsElement::ExecuteInternal(FPCGContext* Context) const
 		}
 	}
 
-	const FName Pins[2] = { CityPCGNames::CrosswalkSignsPin, CityPCGNames::YieldSignsPin };
-	for (int32 Type = 0; Type < 2; ++Type)
+	const FName Pins[3] = { CityPCGNames::CrosswalkSignsPin, CityPCGNames::YieldSignsPin, CityPCGNames::TrafficLightsPin };
+	for (int32 Type = 0; Type < 3; ++Type)
 	{
 		// Small 50 cm debug box; scale 1 so the meshes keep their own size, pivot on the sidewalk
 		UPCGBasePointData* Points = CityPCG::NewPoints(Context, Found[Type].Num(), FVector(25.0));
