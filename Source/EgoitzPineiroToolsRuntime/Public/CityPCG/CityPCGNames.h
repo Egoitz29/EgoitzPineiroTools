@@ -16,6 +16,8 @@ namespace CityPCGNames
 	inline const FName LawnsPin = TEXT("Lawns");
 	inline const FName PlantsPin = TEXT("Plants");
 	inline const FName CrosswalksPin = TEXT("Crosswalks");
+	inline const FName CrosswalkSignsPin = TEXT("CrosswalkSigns");
+	inline const FName YieldSignsPin = TEXT("YieldSigns");
 	inline const FName LotsPin = TEXT("Lots");
 	inline const FName BuildingsPin = TEXT("Buildings");
 	inline const FName PointsPin = TEXT("Points");

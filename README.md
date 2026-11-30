@@ -1,7 +1,7 @@
 # EgoitzPineiroTools · Generador procedural de ciudades
 
 Plugin de Unreal Engine 5.8 que genera ciudades pequeñas con el PCG Framework: red de calles, manzanas
-con acera, pasos de peatones, edificios, parques, farolas y árboles. Los ingenieros de escenarios lo manejan desde un panel propio del
+con acera, pasos de peatones, señales de tráfico, edificios, parques, farolas y árboles. Los ingenieros de escenarios lo manejan desde un panel propio del
 editor, sin abrir ningún grafo. Con la misma seed y los mismos parámetros sale siempre la misma ciudad.
 
 ## Instalación
@@ -52,6 +52,8 @@ todas las instancias. Dos ciudades con la misma huella son la misma ciudad.
 | Pasos en los cruces | `CrosswalksAtCrossings` | sí / no | Un paso de peatones en cada brazo de cada cruce, junto al cruce. |
 | Distancia mínima en calles largas (m) | `CrosswalkMinSpacing` | 20 – 1000 | Las calles largas tienen pasos intermedios: tantos como quepan a esta distancia como mínimo (Floor(largo / distancia) − 1). |
 | Ancho del paso (m) | `CrosswalkWidth` | 2 – 8 | Largo de las franjas del paso, en el sentido de la circulación. |
+| Señales: paso de peatones | `CrosswalkSigns` | sí / no | Una señal de paso de peatones en la acera, antes de cada paso al que llegan los coches. |
+| Señales: ceda el paso en los cruces | `YieldSigns` | sí / no | Una señal de ceda el paso antes de cada cruce en las calles norte-sur (eje Y). Las calles este-oeste tienen prioridad. |
 | Manzanas que son parque (0-1) | `ParkRatio` | 0 – 1 | Parte de las manzanas que son parque en lugar de edificarse. |
 | Densidad de árboles (0-1) | `ParkTreeDensity` | 0 – 1 | Parte de los huecos del parque (uno cada 6 m) que tienen un árbol o un arbusto. |
 | Variación de escala (0-1) | `ParkTreeScaleVariation` | 0 – 1 | Diferencia de tamaño de la vegetación de los parques: con 1, de la mitad a una vez y media. |
@@ -65,6 +67,7 @@ parcela 18, frente de parcela ≈ 15, farolas cada 24 y árboles cada 24 (desfas
 ```
 PCG_City ── pasa los parámetros a cada subgrafo ──┬─► SG_Streets      calzada
                                                    ├─► SG_Crosswalks   pasos de peatones
+                                                   ├─► SG_TrafficSigns señales de tráfico
                                                    ├─► SG_Blocks       manzanas (acera)
                                                    ├─► SG_Buildings    edificios
                                                    ├─► SG_StreetLamps  farolas
@@ -74,6 +77,8 @@ PCG_City ── pasa los parámetros a cada subgrafo ──┬─► SG_Streets 
 Cada subgrafo empieza igual:  CitySize, BlockSize (y ParkRatio) ─► City Street Grid ─► Roads / Blocks / UrbanBlocks / ParkBlocks
 
 SG_Crosswalks: Roads ─► City Crosswalks ─► Static Mesh Spawner
+SG_TrafficSigns: Roads + Blocks ─► City Traffic Signs ─┬─► CrosswalkSigns ─► Static Mesh Spawner (paso de peatones)
+                                                       └─► YieldSigns     ─► Static Mesh Spawner (ceda el paso)
 SG_Buildings:  UrbanBlocks ─► City Lots ─► Density Filter ─► City Buildings ─► Transform Points ─► Self Pruning ─► Static Mesh Spawner
 SG_Trees:      Blocks ─► City Sidewalk Points ─► Transform Points ─► Static Mesh Spawner
 SG_Parks:      ParkBlocks ─► City Park ─┬─► Lawns ─► Static Mesh Spawner (césped)
@@ -95,6 +100,15 @@ SG_Parks:      ParkBlocks ─► City Park ─┬─► Lawns ─► Static Mesh
   cebra: uno en cada extremo de la calle, a 50 cm del cruce, y más en medio de las calles largas, nunca a
   menos de `CrosswalkMinSpacing` entre ellos. Dónde van lo decide `CityStreetRules::CrosswalkCenters`, la
   misma función que usarán los sistemas que tengan que respetarlos.
+- **Señales de tráfico.** *City Traffic Signs* recorre cada calle en los dos sentidos (se circula por la
+  derecha) y pone las señales en la acera de la derecha del carril, a 0.3 m del bordillo y mirando a los
+  conductores: una de **paso de peatones** antes de cada paso al que llegan los coches y una de **ceda el
+  paso** antes de cada cruce en las calles norte-sur, que ceden a las este-oeste. La de ceda el paso va antes
+  del paso de peatones del cruce, si lo hay, y entonces ese paso no lleva otra señal. Cada señal queda a
+  0.5 m de lo que anuncia y, si cae a menos de 1.5 m de una farola o de un árbol, retrocede hasta quedar
+  libre. Las reglas están en `CityStreetRules::StreetSigns`, que usa los mismos pasos de peatones
+  (`CrosswalkCenters`) y el mismo mobiliario (`FurniturePositions`) que los otros subgrafos. En el borde
+  de la ciudad no hay acera exterior, así que ese lado no lleva señales.
 - **Zonificación.** *City Lots* y *City Buildings* calculan para cada parcela un gradiente `Zone`: 1 en el
   centro de la ciudad y 0 en la periferia, con un paso suave alrededor de `ZoneRadius` cuya anchura marca
   `ZoneTransition`. Lo guardan como atributo y lo usan para interpolar entre los factores de la periferia y
@@ -131,7 +145,8 @@ Todo lo que genera la herramienta vive dentro de un actor con el tag `EPT_CityGe
 
 `Content/CityGenerator` no se edita a mano. Lo crea `FCityContent` la primera vez que se genera una ciudad:
 
-- Materiales (`M_CityColor` y sus instancias) y mallas (`SM_StreetLamp`, `SM_Tree`, `SM_Bush`): se crean si faltan.
+- Materiales (`M_CityColor` y sus instancias) y mallas (`SM_StreetLamp`, `SM_Tree`, `SM_Bush`,
+  `SM_SignCrosswalk`, `SM_SignYield`): se crean si faltan.
 - Grafos (`PCG_City` y `Subgraphs/SG_*`): llevan la versión del código que los montó, en el parámetro
   `GraphVersion` de `PCG_City`. Si falta un grafo o la versión no coincide, se vuelven a montar todos.
   **Rehacer grafos**, en el panel, los vuelve a montar a la fuerza.
@@ -146,7 +161,7 @@ EgoitzPineiroTools/
 └── Source/
     ├── EgoitzPineiroToolsRuntime/          Runtime: nodos PCG y actor de la ciudad
     │   ├── Public/CityGrid.h               la retícula de calles (única fuente de verdad)
-    │   ├── Public/CityStreetRules.h        qué va dónde a lo largo de una calle (pasos de peatones)
+    │   ├── Public/CityStreetRules.h        qué va dónde a lo largo de una calle (pasos, mobiliario, señales)
     │   ├── Public/ProceduralCityActor.h    el actor que contiene la ciudad
     │   └── Public/CityPCG/                 un nodo por archivo y los nombres de pines y atributos
     └── EgoitzPineiroToolsEditor/           Editor: panel, menú, botón y contenido

@@ -119,6 +119,9 @@ bool FCityGenerator::Generate(bool bFullRebuild, FText& OutMessage)
 	SetParameter(CityParamNames::CrosswalkMinSpacing, Params.CrosswalkMinSpacing);
 	SetParameter(CityParamNames::CrosswalkWidth, Params.CrosswalkWidth);
 
+	SetParameter(CityParamNames::CrosswalkSigns, Params.bCrosswalkSigns ? 1.0 : 0.0);
+	SetParameter(CityParamNames::YieldSigns, Params.bYieldSigns ? 1.0 : 0.0);
+
 	PCG->Seed = Params.Seed;
 	PCG->GenerateLocal(/*bForce=*/true);
 	City->MarkPackageDirty();

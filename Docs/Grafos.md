@@ -10,13 +10,14 @@ Content/CityGenerator/
 ├── Subgraphs/
 │   ├── SG_Streets           calzada
 │   ├── SG_Crosswalks        pasos de peatones
+│   ├── SG_TrafficSigns      señales de tráfico
 │   ├── SG_Blocks            manzanas (acera)
 │   ├── SG_Buildings         parcelas, densidad y edificios
 │   ├── SG_StreetLamps       farolas
 │   ├── SG_Trees             árboles de las aceras
 │   └── SG_Parks             césped, árboles y arbustos de los parques
 ├── Materials/               M_CityColor y sus instancias MI_*
-└── Meshes/                  SM_StreetLamp, SM_Tree, SM_Bush
+└── Meshes/                  SM_StreetLamp, SM_Tree, SM_Bush, SM_SignCrosswalk, SM_SignYield
 ```
 
 ## Convenio de puntos
@@ -35,6 +36,7 @@ puntos de mobiliario tienen escala 1, para que las mallas conserven su tamaño.
 | City Buildings | `Lots` | `Buildings` | `Height`, `Floors`, `Zone` | `BuildingHeight`, `BuildingVariation`, `ZoneRadius`, `ZoneTransition`, `CenterHeightFactor` ← `ZoneCenterHeight`, `PeripheryHeightFactor` ← `ZonePeripheryHeight` |
 | City Sidewalk Points | `Blocks` | `Points` | `BlockID`, `Side` | — |
 | City Crosswalks | `Roads` | `Crosswalks` | `Axis` | `AtCrossings` ← `CrosswalksAtCrossings`, `MinSpacing` ← `CrosswalkMinSpacing`, `CrosswalkWidth` |
+| City Traffic Signs | `Roads`, `Blocks` | `CrosswalkSigns`, `YieldSigns` | `Axis` | `CrosswalkSigns`, `YieldSigns`, `AtCrossings` ← `CrosswalksAtCrossings`, `MinSpacing` ← `CrosswalkMinSpacing`, `CrosswalkWidth` |
 | City Park | `Blocks` | `Lawns`, `Plants` | Plants: `BlockID` | `TreeDensity` ← `ParkTreeDensity`, `ScaleVariation` ← `ParkTreeScaleVariation` |
 
 Los parámetros se conectan a las propiedades del mismo nombre (pines de override de PCG). Las demás
@@ -64,6 +66,36 @@ Parámetros extra: `CrosswalksAtCrossings` (1 o 0), `CrosswalkMinSpacing` y `Cro
 `AtCrossings` vale 1), y `Floor(largo / CrosswalkMinSpacing) − 1` repartidos por el medio. Cada paso son
 franjas de 0.5 m, separadas 0.5 m, a lo ancho de la calzada (a 0.5 m de cada bordillo) y de
 `CrosswalkWidth` de largo en el sentido de la circulación, pintadas 1 cm por encima de la calzada.
+
+### SG_TrafficSigns
+Parámetros extra: `CrosswalkSigns` y `YieldSigns` (1 o 0), y los tres de los pasos de peatones
+(`CrosswalksAtCrossings`, `CrosswalkMinSpacing`, `CrosswalkWidth`), para que las señales coincidan con las
+franjas.
+
+`City Street Grid.Roads` y `City Street Grid.Blocks` → **City Traffic Signs** →
+`CrosswalkSigns` → *Static Mesh Spawner* (`SM_SignCrosswalk`) y `YieldSigns` → *Static Mesh Spawner*
+(`SM_SignYield`).
+
+*City Traffic Signs* se salta los cruces y recorre cada calle en los dos sentidos. Se circula por la
+derecha: las señales de cada sentido van en la acera de la derecha (la manzana de ese lado; en el borde de
+la ciudad no hay, y ese lado se queda sin señales), a `CurbOffset` 0.3 m del bordillo y giradas hacia los
+conductores. `CityStreetRules::StreetSigns` decide dónde:
+
+- **Paso de peatones** (`CrosswalkSigns`): `Setback` (0.5 m) antes de cada paso de
+  `CityStreetRules::CrosswalkCenters`. El paso del principio de la calle no lleva: los coches acaban de
+  salir del cruce.
+- **Ceda el paso** (`YieldSigns`): en las calles del eje `YieldAxis` (1 = norte-sur), `Setback` antes del
+  paso de peatones del final de la calle, o antes del cruce si no hay paso. Ese paso ya no lleva señal de
+  paso de peatones. Las calles del otro eje tienen prioridad.
+- **Mobiliario.** El nodo calcula las farolas y los árboles de esa acera con
+  `CityStreetRules::FurniturePositions` (la misma función que *City Sidewalk Points*, con `Spacing` 24 m,
+  `CornerClearance` 6 m y `Phase` 0 y 0.5, que pone `BuildGraphs`). Si una señal queda a menos de
+  `FurnitureClearance` (1.5 m) de alguno, retrocede hasta quedar libre. Si acabara a menos de 1 m del
+  principio de la calle, se quita.
+
+Las mallas son un poste de 2.5 m con la placa delante, mirando a +X: un cuadrado azul de 60 cm con un
+triángulo blanco (paso de peatones) y un triángulo rojo de 70 cm con la punta hacia abajo y el interior
+blanco (ceda el paso).
 
 ### SG_Blocks
 `City Street Grid.Blocks` → *Static Mesh Spawner* (Cube, `MI_Sidewalk`). Cada manzana es una losa de
@@ -117,7 +149,7 @@ Parámetros extra: `ParkRatio`, `ParkTreeDensity` y `ParkTreeScaleVariation`.
 
 - *Graph Parameters*: `CitySize`, `BlockSize`, `BuildingDensity`, `BuildingHeight`, `BuildingVariation`,
   `ParkRatio`, `ParkTreeDensity`, `ParkTreeScaleVariation`, los seis `Zone*`, `CrosswalksAtCrossings`,
-  `CrosswalkMinSpacing`, `CrosswalkWidth` (Double; el panel los escribe,
+  `CrosswalkMinSpacing`, `CrosswalkWidth`, `CrosswalkSigns`, `YieldSigns` (Double; el panel los escribe,
   con los factores a 1 si la zonificación está desactivada), y `GraphVersion`
   (la versión del código que montó los grafos).
 - Un *Get Graph Parameter* por parámetro y un nodo *Subgraph* por sistema. Cada nodo *Subgraph* recibe por

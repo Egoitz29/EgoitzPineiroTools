@@ -31,6 +31,10 @@ struct FCityParams
 	double CrosswalkMinSpacing = 60.0;
 	double CrosswalkWidth = 4.0;
 
+	// Traffic signs
+	bool bCrosswalkSigns = true;
+	bool bYieldSigns = true;
+
 	/** Keeps every value inside the range the panel offers. */
 	void Clamp()
 	{
@@ -79,6 +83,8 @@ namespace CityParamNames
 	inline const FName CrosswalksAtCrossings = TEXT("CrosswalksAtCrossings"); // 1 or 0
 	inline const FName CrosswalkMinSpacing = TEXT("CrosswalkMinSpacing");
 	inline const FName CrosswalkWidth = TEXT("CrosswalkWidth");
+	inline const FName CrosswalkSigns = TEXT("CrosswalkSigns"); // 1 or 0
+	inline const FName YieldSigns = TEXT("YieldSigns");         // 1 or 0
 
 	/** Only in PCG_City: version of the code that built the graphs (see FCityContent::GraphVersion). */
 	inline const FName GraphVersion = TEXT("GraphVersion");

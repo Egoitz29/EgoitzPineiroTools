@@ -187,6 +187,29 @@ void SCityPanel::Construct(const FArguments& InArgs)
 					Params.CrosswalkWidth, 2.0, 8.0, 0.5)
 			]
 
+			// --- Traffic signs
+			+ SVerticalBox::Slot().AutoHeight()[ MakeSectionHeader(LOCTEXT("TrafficSignsSection", "Señales de tráfico")) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return Generator->Params.bCrosswalkSigns ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { Generator->Params.bCrosswalkSigns = State == ECheckBoxState::Checked; OnParameterCommitted(); })
+				.ToolTipText(LOCTEXT("CrosswalkSignsTip", "Una señal de paso de peatones en la acera, antes de cada paso al que llegan los coches."))
+				[
+					SNew(STextBlock).Text(LOCTEXT("CrosswalkSigns", "Paso de peatones"))
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return Generator->Params.bYieldSigns ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { Generator->Params.bYieldSigns = State == ECheckBoxState::Checked; OnParameterCommitted(); })
+				.ToolTipText(LOCTEXT("YieldSignsTip", "Una señal de ceda el paso antes de cada cruce en las calles norte-sur (eje Y). Las calles este-oeste tienen prioridad."))
+				[
+					SNew(STextBlock).Text(LOCTEXT("YieldSigns", "Ceda el paso en los cruces"))
+				]
+			]
+
 			// --- Parks
 			+ SVerticalBox::Slot().AutoHeight()[ MakeSectionHeader(LOCTEXT("ParksSection", "Parques")) ]
 			+ SVerticalBox::Slot().AutoHeight()

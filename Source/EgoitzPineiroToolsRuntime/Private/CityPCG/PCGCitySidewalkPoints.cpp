@@ -2,6 +2,7 @@
 
 #include "CityPCG/CityPCGNames.h"
 #include "CityPCGUtils.h"
+#include "CityStreetRules.h"
 #include "Helpers/PCGHelpers.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
@@ -77,25 +78,9 @@ bool FPCGCitySidewalkPointsElement::ExecuteInternal(FPCGContext* Context) const
 
 		for (int32 SideIndex = 0; SideIndex < 4; ++SideIndex)
 		{
-			const double Length = Sides[SideIndex].Length;
-			const double Usable = Length - 2.0 * Clearance;
-			if (Usable < 0.0)
+			// Shared with the traffic signs, which keep clear of the furniture
+			for (const double Along : CityStreetRules::FurniturePositions(Sides[SideIndex].Length, Spacing, Phase, Clearance))
 			{
-				continue; // the side is too short to keep the corners clear
-			}
-
-			// The pattern is centred on the side, then shifted by Phase
-			const int32 Count = FMath::FloorToInt32(Usable / Spacing) + 1;
-			const double First = Clearance + 0.5 * (Usable - (Count - 1) * Spacing) + Phase * Spacing;
-
-			for (int32 Step = 0; Step < Count; ++Step)
-			{
-				const double Along = First + Step * Spacing;
-				if (Along > Length - Clearance + 1.0)
-				{
-					break;
-				}
-
 				const FVector2D Position = Sides[SideIndex].Start + Sides[SideIndex].Direction * Along;
 				Found.Add({ FVector(Position.X, Position.Y, Block.Top()), Sides[SideIndex].Yaw, BlockIndex, SideIndex });
 			}

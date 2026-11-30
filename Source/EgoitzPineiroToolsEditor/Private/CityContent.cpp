@@ -9,6 +9,7 @@
 #include "CityPCG/PCGCityPark.h"
 #include "CityPCG/PCGCitySidewalkPoints.h"
 #include "CityPCG/PCGCityStreetGrid.h"
+#include "CityPCG/PCGCityTrafficSigns.h"
 #include "Engine/StaticMesh.h"
 #include "FileHelpers.h"
 #include "MaterialEditingLibrary.h"
@@ -37,7 +38,7 @@ namespace
 	FString SubgraphPackage(const TCHAR* Name) { return FString(FCityContent::RootPath) / TEXT("Subgraphs") / Name; }
 	FString CityGraphPackage() { return FString(FCityContent::RootPath) / TEXT("PCG_City"); }
 
-	const TCHAR* const SubgraphNames[] = { TEXT("SG_Streets"), TEXT("SG_Blocks"), TEXT("SG_Buildings"), TEXT("SG_StreetLamps"), TEXT("SG_Trees"), TEXT("SG_Parks"), TEXT("SG_Crosswalks") };
+	const TCHAR* const SubgraphNames[] = { TEXT("SG_Streets"), TEXT("SG_Blocks"), TEXT("SG_Buildings"), TEXT("SG_StreetLamps"), TEXT("SG_Trees"), TEXT("SG_Parks"), TEXT("SG_Crosswalks"), TEXT("SG_TrafficSigns") };
 
 	FString ObjectPathOf(const FString& PackageName)
 	{
@@ -65,7 +66,23 @@ namespace
 		{ TEXT("MI_Grass"), FLinearColor(0.16f, 0.40f, 0.12f) },
 		{ TEXT("MI_Bush"), FLinearColor(0.06f, 0.24f, 0.07f) },
 		{ TEXT("MI_Crosswalk"), FLinearColor(0.85f, 0.85f, 0.82f) },
+		{ TEXT("MI_SignPost"), FLinearColor(0.35f, 0.36f, 0.38f) },
+		{ TEXT("MI_SignBlue"), FLinearColor(0.00f, 0.12f, 0.55f) },
+		{ TEXT("MI_SignRed"), FLinearColor(0.65f, 0.02f, 0.02f) },
+		{ TEXT("MI_SignWhite"), FLinearColor(0.90f, 0.90f, 0.90f) },
 	};
+
+	/**
+	 * Street furniture on the sidewalks (City Sidewalk Points), in metres. Shared by the lamps, the
+	 * trees and the traffic signs, which have to keep clear of both.
+	 */
+	namespace Furniture
+	{
+		constexpr double Spacing = 24.0;
+		constexpr double CornerClearance = 6.0;
+		constexpr double LampPhase = 0.0;
+		constexpr double TreePhase = 0.5;
+	}
 
 	/**
 	 * Builds a mesh description from simple solids (cylinders and ellipsoids), one material slot per
@@ -136,6 +153,41 @@ namespace
 					AddTriangle(Group, Position(D00), Position(D10), Position(D11), Normal(D00), Normal(D10), Normal(D11));
 					AddTriangle(Group, Position(D00), Position(D11), Position(D01), Normal(D00), Normal(D11), Normal(D01));
 				}
+			}
+		}
+
+		/**
+		 * Flat plate: a convex polygon in the YZ plane (Y right, Z up, seen from +X), extruded along X
+		 * from BackX to FrontX. The front face looks towards +X.
+		 */
+		void AddPlate(FPolygonGroupID Group, TArrayView<const FVector2D> Polygon, double BackX, double FrontX)
+		{
+			FVector2D Centroid = FVector2D::ZeroVector;
+			for (const FVector2D& Corner : Polygon)
+			{
+				Centroid += Corner / Polygon.Num();
+			}
+			auto At = [](const FVector2D& Corner, double X) { return FVector(X, Corner.X, Corner.Y); };
+
+			for (int32 Index = 0; Index < Polygon.Num(); ++Index)
+			{
+				const FVector2D& A = Polygon[Index];
+				const FVector2D& B = Polygon[(Index + 1) % Polygon.Num()];
+
+				// Front and back faces, as a fan around the centroid
+				AddTriangle(Group, At(Centroid, FrontX), At(A, FrontX), At(B, FrontX), FVector::ForwardVector, FVector::ForwardVector, FVector::ForwardVector);
+				AddTriangle(Group, At(Centroid, BackX), At(B, BackX), At(A, BackX), FVector::BackwardVector, FVector::BackwardVector, FVector::BackwardVector);
+
+				// Edge, facing out of the polygon
+				const FVector2D Edge = B - A;
+				FVector2D Out(Edge.Y, -Edge.X);
+				if (FVector2D::DotProduct(Out, A - Centroid) < 0.0)
+				{
+					Out = -Out;
+				}
+				const FVector Normal(0.0, Out.X, Out.Y);
+				AddTriangle(Group, At(A, BackX), At(B, BackX), At(B, FrontX), Normal, Normal, Normal);
+				AddTriangle(Group, At(A, BackX), At(B, FrontX), At(A, FrontX), Normal, Normal, Normal);
 			}
 		}
 
@@ -665,6 +717,35 @@ void FCityContent::BuildMeshes()
 	{
 		Mesh.AddEllipsoid(Groups[0], FVector(0.0, 0.0, 55.0), FVector(90.0, 90.0, 65.0), 6, 12);
 	});
+
+	// Traffic signs: a 2.5 m post and the plate in front of it, facing +X (the drivers). Plate
+	// 60 - 70 cm, its lower edge at about 1.9 m, as in a street sign.
+	constexpr double PostRadius = 3.5;
+	constexpr double PlateBack = 4.0;
+	constexpr double PlateFront = 6.0;
+	constexpr double SymbolFront = 6.6;
+
+	// Pedestrian crossing: blue square with a white triangle
+	const FSlot CrosswalkSignSlots[] = { { TEXT("Post"), TEXT("MI_SignPost") }, { TEXT("Plate"), TEXT("MI_SignBlue") }, { TEXT("Symbol"), TEXT("MI_SignWhite") } };
+	BuildMesh(TEXT("SM_SignCrosswalk"), CrosswalkSignSlots, [](FSimpleMeshBuilder& Mesh, TArrayView<const FPolygonGroupID> Groups)
+	{
+		Mesh.AddCylinder(Groups[0], FVector::ZeroVector, PostRadius, 250.0, 8);
+		const FVector2D Square[] = { FVector2D(-30.0, 190.0), FVector2D(30.0, 190.0), FVector2D(30.0, 250.0), FVector2D(-30.0, 250.0) };
+		Mesh.AddPlate(Groups[1], Square, PlateBack, PlateFront);
+		const FVector2D Triangle[] = { FVector2D(-22.0, 198.0), FVector2D(22.0, 198.0), FVector2D(0.0, 240.0) };
+		Mesh.AddPlate(Groups[2], Triangle, PlateFront, SymbolFront);
+	});
+
+	// Yield: red triangle pointing down, 70 cm a side, with a white triangle inside
+	const FSlot YieldSignSlots[] = { { TEXT("Post"), TEXT("MI_SignPost") }, { TEXT("Plate"), TEXT("MI_SignRed") }, { TEXT("Symbol"), TEXT("MI_SignWhite") } };
+	BuildMesh(TEXT("SM_SignYield"), YieldSignSlots, [](FSimpleMeshBuilder& Mesh, TArrayView<const FPolygonGroupID> Groups)
+	{
+		Mesh.AddCylinder(Groups[0], FVector::ZeroVector, PostRadius, 250.0, 8);
+		const FVector2D Outer[] = { FVector2D(-35.0, 250.0), FVector2D(35.0, 250.0), FVector2D(0.0, 189.4) };
+		Mesh.AddPlate(Groups[1], Outer, PlateBack, PlateFront);
+		const FVector2D Inner[] = { FVector2D(-21.1, 242.0), FVector2D(21.1, 242.0), FVector2D(0.0, 205.4) };
+		Mesh.AddPlate(Groups[2], Inner, PlateFront, SymbolFront);
+	});
 }
 
 bool FCityContent::AreGraphsUpToDate() const
@@ -795,6 +876,49 @@ void FCityContent::BuildGraphs()
 		Writer.Chain(CrosswalksNode, CrosswalksPin, { { Spawner, In, Out } });
 	}
 
+	// --- SG_TrafficSigns: crossing signs before the crosswalks, yield signs before the crossings ------
+	UPCGGraph* TrafficSigns = StartGraph(SubgraphPackage(TEXT("SG_TrafficSigns")));
+	{
+		FGraphWriter Writer(TrafficSigns, OnError);
+		PlaceInputOutput(Writer, -1400, 750);
+		UPCGNode* Grid = AddStreetGrid(Writer);
+		Writer.AddParameter(Param::CrosswalkSigns, 1.0);
+		Writer.AddParameter(Param::YieldSigns, 1.0);
+		Writer.AddParameter(Param::CrosswalksAtCrossings, 1.0);
+		Writer.AddParameter(Param::CrosswalkMinSpacing, 60.0);
+		Writer.AddParameter(Param::CrosswalkWidth, 4.0);
+
+		UPCGNode* SignsNode = Writer.Add(UPCGCityTrafficSignsSettings::StaticClass(), -400, 0);
+		if (UPCGCityTrafficSignsSettings* Settings = SignsNode ? Cast<UPCGCityTrafficSignsSettings>(SignsNode->GetSettings()) : nullptr)
+		{
+			// The same furniture as SG_StreetLamps and SG_Trees, so the signs keep clear of it
+			Settings->FurnitureSpacing = Furniture::Spacing;
+			Settings->FurnitureCornerClearance = Furniture::CornerClearance;
+			Settings->FurniturePhases = { Furniture::LampPhase, Furniture::TreePhase };
+		}
+		UPCGNode* CrosswalkSignSpawner = AddSpawner(Writer, 0, -150, MeshEntriesText(MeshPath(TEXT("SM_SignCrosswalk")), {}));
+		UPCGNode* YieldSignSpawner = AddSpawner(Writer, 0, 150, MeshEntriesText(MeshPath(TEXT("SM_SignYield")), {}));
+
+		Writer.Connect(Grid, RoadsPin, SignsNode, RoadsPin);
+		Writer.Connect(Grid, BlocksPin, SignsNode, BlocksPin);
+		const TPair<FName, FName> Connections[] =
+		{
+			{ Param::CrosswalkSigns, TEXT("CrosswalkSigns") },
+			{ Param::YieldSigns, TEXT("YieldSigns") },
+			{ Param::CrosswalksAtCrossings, TEXT("AtCrossings") },
+			{ Param::CrosswalkMinSpacing, TEXT("MinSpacing") },
+			{ Param::CrosswalkWidth, TEXT("CrosswalkWidth") },
+		};
+		int32 GetY = 300;
+		for (const TPair<FName, FName>& Connection : Connections)
+		{
+			Writer.ConnectParameter(Writer.AddGetParameter(Connection.Key, -750, GetY), SignsNode, Connection.Value);
+			GetY += 150;
+		}
+		Writer.Chain(SignsNode, CrosswalkSignsPin, { { CrosswalkSignSpawner, In, Out } });
+		Writer.Chain(SignsNode, YieldSignsPin, { { YieldSignSpawner, In, Out } });
+	}
+
 	// --- SG_Blocks: the blocks, drawn as the sidewalk slab -----------------------------------------
 	UPCGGraph* Blocks = StartGraph(SubgraphPackage(TEXT("SG_Blocks")));
 	{
@@ -878,7 +1002,7 @@ void FCityContent::BuildGraphs()
 		FGraphWriter Writer(StreetLamps, OnError);
 		PlaceInputOutput(Writer, -1400, 400);
 		UPCGNode* Grid = AddStreetGrid(Writer);
-		UPCGNode* Points = AddSidewalkPoints(Writer, 24.0, 0.0, 0.6, 6.0);
+		UPCGNode* Points = AddSidewalkPoints(Writer, Furniture::Spacing, Furniture::LampPhase, 0.6, Furniture::CornerClearance);
 		UPCGNode* Spawner = AddSpawner(Writer, 0, 0, MeshEntriesText(MeshPath(TEXT("SM_StreetLamp")), {}));
 		Writer.Connect(Grid, BlocksPin, Points, BlocksPin);
 		Writer.Chain(Points, PointsPin, { { Spawner, In, Out } });
@@ -890,7 +1014,7 @@ void FCityContent::BuildGraphs()
 		FGraphWriter Writer(Trees, OnError);
 		PlaceInputOutput(Writer, -1400, 750);
 		UPCGNode* Grid = AddStreetGrid(Writer);
-		UPCGNode* Points = AddSidewalkPoints(Writer, 24.0, 0.5, 1.4, 6.0);
+		UPCGNode* Points = AddSidewalkPoints(Writer, Furniture::Spacing, Furniture::TreePhase, 1.4, Furniture::CornerClearance);
 
 		UPCGNode* Variation = Writer.AddStandard(TEXT("PCGTransformPointsSettings"), 0, 0);
 		Writer.Set(Variation, TEXT("RotationMax"), TEXT("(Pitch=0.0,Yaw=360.0,Roll=0.0)"));
@@ -958,6 +1082,8 @@ void FCityContent::BuildGraphs()
 		Writer.AddParameter(Param::CrosswalksAtCrossings, 1.0);
 		Writer.AddParameter(Param::CrosswalkMinSpacing, 60.0);
 		Writer.AddParameter(Param::CrosswalkWidth, 4.0);
+		Writer.AddParameter(Param::CrosswalkSigns, 1.0);
+		Writer.AddParameter(Param::YieldSigns, 1.0);
 		Writer.AddParameter(Param::GraphVersion, 0.0); // the real version is written at the end, only if all went well
 
 		// One Get Graph Parameter node per parameter, shared by every subgraph that needs it
@@ -965,7 +1091,8 @@ void FCityContent::BuildGraphs()
 			Param::BuildingVariation, Param::ParkRatio, Param::ParkTreeDensity, Param::ParkTreeScaleVariation,
 			Param::ZoneRadius, Param::ZoneTransition, Param::ZoneCenterHeight, Param::ZonePeripheryHeight,
 			Param::ZoneCenterDensity, Param::ZonePeripheryDensity,
-			Param::CrosswalksAtCrossings, Param::CrosswalkMinSpacing, Param::CrosswalkWidth };
+			Param::CrosswalksAtCrossings, Param::CrosswalkMinSpacing, Param::CrosswalkWidth,
+			Param::CrosswalkSigns, Param::YieldSigns };
 		TMap<FName, UPCGNode*> GetNodes;
 		int32 GetY = -400;
 		for (const FName& Name : AllParams)
@@ -984,6 +1111,8 @@ void FCityContent::BuildGraphs()
 		{
 			{ Streets, { Param::CitySize, Param::BlockSize } },
 			{ Crosswalks, { Param::CitySize, Param::BlockSize, Param::CrosswalksAtCrossings, Param::CrosswalkMinSpacing, Param::CrosswalkWidth } },
+			{ TrafficSigns, { Param::CitySize, Param::BlockSize, Param::CrosswalkSigns, Param::YieldSigns,
+				Param::CrosswalksAtCrossings, Param::CrosswalkMinSpacing, Param::CrosswalkWidth } },
 			{ Blocks, { Param::CitySize, Param::BlockSize } },
 			{ Buildings, { Param::CitySize, Param::BlockSize, Param::ParkRatio, Param::BuildingDensity, Param::BuildingHeight, Param::BuildingVariation,
 				Param::ZoneRadius, Param::ZoneTransition, Param::ZoneCenterHeight, Param::ZonePeripheryHeight, Param::ZoneCenterDensity, Param::ZonePeripheryDensity } },
