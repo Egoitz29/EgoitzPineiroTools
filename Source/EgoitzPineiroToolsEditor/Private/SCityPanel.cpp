@@ -162,6 +162,31 @@ void SCityPanel::Construct(const FArguments& InArgs)
 				]
 			]
 
+			// --- Crosswalks
+			+ SVerticalBox::Slot().AutoHeight()[ MakeSectionHeader(LOCTEXT("CrosswalksSection", "Pasos de peatones")) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return Generator->Params.bCrosswalksAtCrossings ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { Generator->Params.bCrosswalksAtCrossings = State == ECheckBoxState::Checked; OnParameterCommitted(); })
+				.ToolTipText(LOCTEXT("CrosswalksAtCrossingsTip", "Un paso de peatones en cada brazo de cada cruce, junto al cruce."))
+				[
+					SNew(STextBlock).Text(LOCTEXT("CrosswalksAtCrossings", "En los cruces"))
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				MakeParameterRow(LOCTEXT("CrosswalkMinSpacing", "Distancia mínima en calles largas (m)"),
+					LOCTEXT("CrosswalkMinSpacingTip", "Las calles largas tienen pasos intermedios, tantos como quepan sin quedar a menos de esta distancia entre sí."),
+					Params.CrosswalkMinSpacing, 20.0, 1000.0, 5.0)
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				MakeParameterRow(LOCTEXT("CrosswalkWidth", "Ancho del paso (m)"),
+					LOCTEXT("CrosswalkWidthTip", "Largo de las franjas, en el sentido de la circulación."),
+					Params.CrosswalkWidth, 2.0, 8.0, 0.5)
+			]
+
 			// --- Parks
 			+ SVerticalBox::Slot().AutoHeight()[ MakeSectionHeader(LOCTEXT("ParksSection", "Parques")) ]
 			+ SVerticalBox::Slot().AutoHeight()

@@ -1,7 +1,7 @@
 # EgoitzPineiroTools · Generador procedural de ciudades
 
 Plugin de Unreal Engine 5.8 que genera ciudades pequeñas con el PCG Framework: red de calles, manzanas
-con acera, edificios, parques, farolas y árboles. Los ingenieros de escenarios lo manejan desde un panel propio del
+con acera, pasos de peatones, edificios, parques, farolas y árboles. Los ingenieros de escenarios lo manejan desde un panel propio del
 editor, sin abrir ningún grafo. Con la misma seed y los mismos parámetros sale siempre la misma ciudad.
 
 ## Instalación
@@ -49,6 +49,9 @@ todas las instancias. Dos ciudades con la misma huella son la misma ciudad.
 | Transición (0-1) | `ZoneTransition` | 0 – 1 | 0: el centro acaba de golpe en el radio. 1: cambio gradual desde el centro hasta el doble del radio. |
 | Altura en el centro / en la periferia (x) | `ZoneCenterHeight`, `ZonePeripheryHeight` | 0.1 – 5 | Multiplican la altura media en cada zona. |
 | Densidad en el centro / en la periferia (x) | `ZoneCenterDensity`, `ZonePeripheryDensity` | 0 – 2 | Multiplican la densidad en cada zona (como mucho, todas las parcelas). |
+| Pasos en los cruces | `CrosswalksAtCrossings` | sí / no | Un paso de peatones en cada brazo de cada cruce, junto al cruce. |
+| Distancia mínima en calles largas (m) | `CrosswalkMinSpacing` | 20 – 1000 | Las calles largas tienen pasos intermedios: tantos como quepan a esta distancia como mínimo (Floor(largo / distancia) − 1). |
+| Ancho del paso (m) | `CrosswalkWidth` | 2 – 8 | Largo de las franjas del paso, en el sentido de la circulación. |
 | Manzanas que son parque (0-1) | `ParkRatio` | 0 – 1 | Parte de las manzanas que son parque en lugar de edificarse. |
 | Densidad de árboles (0-1) | `ParkTreeDensity` | 0 – 1 | Parte de los huecos del parque (uno cada 6 m) que tienen un árbol o un arbusto. |
 | Variación de escala (0-1) | `ParkTreeScaleVariation` | 0 – 1 | Diferencia de tamaño de la vegetación de los parques: con 1, de la mitad a una vez y media. |
@@ -61,6 +64,7 @@ parcela 18, frente de parcela ≈ 15, farolas cada 24 y árboles cada 24 (desfas
 
 ```
 PCG_City ── pasa los parámetros a cada subgrafo ──┬─► SG_Streets      calzada
+                                                   ├─► SG_Crosswalks   pasos de peatones
                                                    ├─► SG_Blocks       manzanas (acera)
                                                    ├─► SG_Buildings    edificios
                                                    ├─► SG_StreetLamps  farolas
@@ -69,6 +73,7 @@ PCG_City ── pasa los parámetros a cada subgrafo ──┬─► SG_Streets 
 
 Cada subgrafo empieza igual:  CitySize, BlockSize (y ParkRatio) ─► City Street Grid ─► Roads / Blocks / UrbanBlocks / ParkBlocks
 
+SG_Crosswalks: Roads ─► City Crosswalks ─► Static Mesh Spawner
 SG_Buildings:  UrbanBlocks ─► City Lots ─► Density Filter ─► City Buildings ─► Transform Points ─► Self Pruning ─► Static Mesh Spawner
 SG_Trees:      Blocks ─► City Sidewalk Points ─► Transform Points ─► Static Mesh Spawner
 SG_Parks:      ParkBlocks ─► City Park ─┬─► Lawns ─► Static Mesh Spawner (césped)
@@ -86,6 +91,10 @@ SG_Parks:      ParkBlocks ─► City Park ─┬─► Lawns ─► Static Mesh
   (0.5 – 1) deja pasar el porcentaje `BuildingDensity`. *City Buildings* calcula la altura, la huella y la
   posición de cada edificio dentro de su parcela. *Transform Points* le da unos grados de giro,
   *Self Pruning* elimina cualquier solape y *Static Mesh Spawner* elige uno de tres materiales.
+- **Pasos de peatones.** *City Crosswalks* recorre las calles de `Roads` (no los cruces) y pinta pasos de
+  cebra: uno en cada extremo de la calle, a 50 cm del cruce, y más en medio de las calles largas, nunca a
+  menos de `CrosswalkMinSpacing` entre ellos. Dónde van lo decide `CityStreetRules::CrosswalkCenters`, la
+  misma función que usarán los sistemas que tengan que respetarlos.
 - **Zonificación.** *City Lots* y *City Buildings* calculan para cada parcela un gradiente `Zone`: 1 en el
   centro de la ciudad y 0 en la periferia, con un paso suave alrededor de `ZoneRadius` cuya anchura marca
   `ZoneTransition`. Lo guardan como atributo y lo usan para interpolar entre los factores de la periferia y
@@ -137,6 +146,7 @@ EgoitzPineiroTools/
 └── Source/
     ├── EgoitzPineiroToolsRuntime/          Runtime: nodos PCG y actor de la ciudad
     │   ├── Public/CityGrid.h               la retícula de calles (única fuente de verdad)
+    │   ├── Public/CityStreetRules.h        qué va dónde a lo largo de una calle (pasos de peatones)
     │   ├── Public/ProceduralCityActor.h    el actor que contiene la ciudad
     │   └── Public/CityPCG/                 un nodo por archivo y los nombres de pines y atributos
     └── EgoitzPineiroToolsEditor/           Editor: panel, menú, botón y contenido

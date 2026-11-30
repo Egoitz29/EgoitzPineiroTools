@@ -9,6 +9,7 @@ Content/CityGenerator/
 ├── PCG_City                 grafo principal: solo ejecuta los subgrafos
 ├── Subgraphs/
 │   ├── SG_Streets           calzada
+│   ├── SG_Crosswalks        pasos de peatones
 │   ├── SG_Blocks            manzanas (acera)
 │   ├── SG_Buildings         parcelas, densidad y edificios
 │   ├── SG_StreetLamps       farolas
@@ -33,6 +34,7 @@ puntos de mobiliario tienen escala 1, para que las mallas conserven su tamaño.
 | City Lots | `Blocks` | `Lots` | `BlockID`, `Side`, `Zone`, `$Density` | `BuildingDensity`, `ZoneRadius`, `ZoneTransition`, `CenterDensityFactor` ← `ZoneCenterDensity`, `PeripheryDensityFactor` ← `ZonePeripheryDensity` |
 | City Buildings | `Lots` | `Buildings` | `Height`, `Floors`, `Zone` | `BuildingHeight`, `BuildingVariation`, `ZoneRadius`, `ZoneTransition`, `CenterHeightFactor` ← `ZoneCenterHeight`, `PeripheryHeightFactor` ← `ZonePeripheryHeight` |
 | City Sidewalk Points | `Blocks` | `Points` | `BlockID`, `Side` | — |
+| City Crosswalks | `Roads` | `Crosswalks` | `Axis` | `AtCrossings` ← `CrosswalksAtCrossings`, `MinSpacing` ← `CrosswalkMinSpacing`, `CrosswalkWidth` |
 | City Park | `Blocks` | `Lawns`, `Plants` | Plants: `BlockID` | `TreeDensity` ← `ParkTreeDensity`, `ScaleVariation` ← `ParkTreeScaleVariation` |
 
 Los parámetros se conectan a las propiedades del mismo nombre (pines de override de PCG). Las demás
@@ -51,6 +53,17 @@ nodos en *Details*: tiene que ser la misma en todos.)
 
 ### SG_Streets
 `City Street Grid.Roads` → *Static Mesh Spawner* (Cube, `MI_Road`).
+
+### SG_Crosswalks
+Parámetros extra: `CrosswalksAtCrossings` (1 o 0), `CrosswalkMinSpacing` y `CrosswalkWidth`.
+
+`City Street Grid.Roads` → **City Crosswalks** → *Static Mesh Spawner* (Cube, `MI_Crosswalk`).
+
+*City Crosswalks* se salta los cruces (cajas cuadradas) y, en cada calle, pide a
+`CityStreetRules::CrosswalkCenters` dónde van los pasos: uno en cada extremo, a 50 cm del cruce (si
+`AtCrossings` vale 1), y `Floor(largo / CrosswalkMinSpacing) − 1` repartidos por el medio. Cada paso son
+franjas de 0.5 m, separadas 0.5 m, a lo ancho de la calzada (a 0.5 m de cada bordillo) y de
+`CrosswalkWidth` de largo en el sentido de la circulación, pintadas 1 cm por encima de la calzada.
 
 ### SG_Blocks
 `City Street Grid.Blocks` → *Static Mesh Spawner* (Cube, `MI_Sidewalk`). Cada manzana es una losa de
@@ -103,7 +116,8 @@ Parámetros extra: `ParkRatio`, `ParkTreeDensity` y `ParkTreeScaleVariation`.
 ## PCG_City
 
 - *Graph Parameters*: `CitySize`, `BlockSize`, `BuildingDensity`, `BuildingHeight`, `BuildingVariation`,
-  `ParkRatio`, `ParkTreeDensity`, `ParkTreeScaleVariation` y los seis `Zone*` (Double; el panel los escribe,
+  `ParkRatio`, `ParkTreeDensity`, `ParkTreeScaleVariation`, los seis `Zone*`, `CrosswalksAtCrossings`,
+  `CrosswalkMinSpacing`, `CrosswalkWidth` (Double; el panel los escribe,
   con los factores a 1 si la zonificación está desactivada), y `GraphVersion`
   (la versión del código que montó los grafos).
 - Un *Get Graph Parameter* por parámetro y un nodo *Subgraph* por sistema. Cada nodo *Subgraph* recibe por

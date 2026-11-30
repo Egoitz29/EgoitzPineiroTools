@@ -4,6 +4,7 @@
 #include "CityParams.h"
 #include "CityPCG/CityPCGNames.h"
 #include "CityPCG/PCGCityBuildings.h"
+#include "CityPCG/PCGCityCrosswalks.h"
 #include "CityPCG/PCGCityLots.h"
 #include "CityPCG/PCGCityPark.h"
 #include "CityPCG/PCGCitySidewalkPoints.h"
@@ -36,7 +37,7 @@ namespace
 	FString SubgraphPackage(const TCHAR* Name) { return FString(FCityContent::RootPath) / TEXT("Subgraphs") / Name; }
 	FString CityGraphPackage() { return FString(FCityContent::RootPath) / TEXT("PCG_City"); }
 
-	const TCHAR* const SubgraphNames[] = { TEXT("SG_Streets"), TEXT("SG_Blocks"), TEXT("SG_Buildings"), TEXT("SG_StreetLamps"), TEXT("SG_Trees"), TEXT("SG_Parks") };
+	const TCHAR* const SubgraphNames[] = { TEXT("SG_Streets"), TEXT("SG_Blocks"), TEXT("SG_Buildings"), TEXT("SG_StreetLamps"), TEXT("SG_Trees"), TEXT("SG_Parks"), TEXT("SG_Crosswalks") };
 
 	FString ObjectPathOf(const FString& PackageName)
 	{
@@ -63,6 +64,7 @@ namespace
 		{ TEXT("MI_TreeLeaves"), FLinearColor(0.10f, 0.35f, 0.10f) },
 		{ TEXT("MI_Grass"), FLinearColor(0.16f, 0.40f, 0.12f) },
 		{ TEXT("MI_Bush"), FLinearColor(0.06f, 0.24f, 0.07f) },
+		{ TEXT("MI_Crosswalk"), FLinearColor(0.85f, 0.85f, 0.82f) },
 	};
 
 	/**
@@ -770,6 +772,29 @@ void FCityContent::BuildGraphs()
 		Writer.Chain(Grid, RoadsPin, { { Spawner, In, Out } });
 	}
 
+	// --- SG_Crosswalks: zebra stripes on the streets, next to the crossings and in long streets -----
+	UPCGGraph* Crosswalks = StartGraph(SubgraphPackage(TEXT("SG_Crosswalks")));
+	{
+		FGraphWriter Writer(Crosswalks, OnError);
+		PlaceInputOutput(Writer, -1400, 750);
+		UPCGNode* Grid = AddStreetGrid(Writer);
+		Writer.AddParameter(Param::CrosswalksAtCrossings, 1.0);
+		Writer.AddParameter(Param::CrosswalkMinSpacing, 60.0);
+		Writer.AddParameter(Param::CrosswalkWidth, 4.0);
+
+		UPCGNode* GetAtCrossings = Writer.AddGetParameter(Param::CrosswalksAtCrossings, -750, 300);
+		UPCGNode* GetMinSpacing = Writer.AddGetParameter(Param::CrosswalkMinSpacing, -750, 450);
+		UPCGNode* GetWidth = Writer.AddGetParameter(Param::CrosswalkWidth, -750, 600);
+		UPCGNode* CrosswalksNode = Writer.Add(UPCGCityCrosswalksSettings::StaticClass(), -400, 0);
+		UPCGNode* Spawner = AddSpawner(Writer, 0, 0, MeshEntriesText(Cube, { MaterialPath(TEXT("MI_Crosswalk")) }));
+
+		Writer.Connect(Grid, RoadsPin, CrosswalksNode, RoadsPin);
+		Writer.ConnectParameter(GetAtCrossings, CrosswalksNode, TEXT("AtCrossings"));
+		Writer.ConnectParameter(GetMinSpacing, CrosswalksNode, TEXT("MinSpacing"));
+		Writer.ConnectParameter(GetWidth, CrosswalksNode, TEXT("CrosswalkWidth"));
+		Writer.Chain(CrosswalksNode, CrosswalksPin, { { Spawner, In, Out } });
+	}
+
 	// --- SG_Blocks: the blocks, drawn as the sidewalk slab -----------------------------------------
 	UPCGGraph* Blocks = StartGraph(SubgraphPackage(TEXT("SG_Blocks")));
 	{
@@ -930,13 +955,17 @@ void FCityContent::BuildGraphs()
 		Writer.AddParameter(Param::ZonePeripheryHeight, 1.0);
 		Writer.AddParameter(Param::ZoneCenterDensity, 1.0);
 		Writer.AddParameter(Param::ZonePeripheryDensity, 1.0);
+		Writer.AddParameter(Param::CrosswalksAtCrossings, 1.0);
+		Writer.AddParameter(Param::CrosswalkMinSpacing, 60.0);
+		Writer.AddParameter(Param::CrosswalkWidth, 4.0);
 		Writer.AddParameter(Param::GraphVersion, 0.0); // the real version is written at the end, only if all went well
 
 		// One Get Graph Parameter node per parameter, shared by every subgraph that needs it
 		const FName AllParams[] = { Param::CitySize, Param::BlockSize, Param::BuildingDensity, Param::BuildingHeight,
 			Param::BuildingVariation, Param::ParkRatio, Param::ParkTreeDensity, Param::ParkTreeScaleVariation,
 			Param::ZoneRadius, Param::ZoneTransition, Param::ZoneCenterHeight, Param::ZonePeripheryHeight,
-			Param::ZoneCenterDensity, Param::ZonePeripheryDensity };
+			Param::ZoneCenterDensity, Param::ZonePeripheryDensity,
+			Param::CrosswalksAtCrossings, Param::CrosswalkMinSpacing, Param::CrosswalkWidth };
 		TMap<FName, UPCGNode*> GetNodes;
 		int32 GetY = -400;
 		for (const FName& Name : AllParams)
@@ -954,6 +983,7 @@ void FCityContent::BuildGraphs()
 		const FSystem Systems[] =
 		{
 			{ Streets, { Param::CitySize, Param::BlockSize } },
+			{ Crosswalks, { Param::CitySize, Param::BlockSize, Param::CrosswalksAtCrossings, Param::CrosswalkMinSpacing, Param::CrosswalkWidth } },
 			{ Blocks, { Param::CitySize, Param::BlockSize } },
 			{ Buildings, { Param::CitySize, Param::BlockSize, Param::ParkRatio, Param::BuildingDensity, Param::BuildingHeight, Param::BuildingVariation,
 				Param::ZoneRadius, Param::ZoneTransition, Param::ZoneCenterHeight, Param::ZonePeripheryHeight, Param::ZoneCenterDensity, Param::ZonePeripheryDensity } },

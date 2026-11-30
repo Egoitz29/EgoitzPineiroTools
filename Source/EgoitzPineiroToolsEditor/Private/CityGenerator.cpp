@@ -115,6 +115,10 @@ bool FCityGenerator::Generate(bool bFullRebuild, FText& OutMessage)
 	SetParameter(CityParamNames::ZoneCenterDensity, Params.bZoning ? Params.ZoneCenterDensity : 1.0);
 	SetParameter(CityParamNames::ZonePeripheryDensity, Params.bZoning ? Params.ZonePeripheryDensity : 1.0);
 
+	SetParameter(CityParamNames::CrosswalksAtCrossings, Params.bCrosswalksAtCrossings ? 1.0 : 0.0);
+	SetParameter(CityParamNames::CrosswalkMinSpacing, Params.CrosswalkMinSpacing);
+	SetParameter(CityParamNames::CrosswalkWidth, Params.CrosswalkWidth);
+
 	PCG->Seed = Params.Seed;
 	PCG->GenerateLocal(/*bForce=*/true);
 	City->MarkPackageDirty();

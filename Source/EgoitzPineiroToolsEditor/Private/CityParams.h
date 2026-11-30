@@ -26,6 +26,11 @@ struct FCityParams
 	double ZoneCenterDensity = 1.4;
 	double ZonePeripheryDensity = 0.6;
 
+	// Crosswalks
+	bool bCrosswalksAtCrossings = true;
+	double CrosswalkMinSpacing = 60.0;
+	double CrosswalkWidth = 4.0;
+
 	/** Keeps every value inside the range the panel offers. */
 	void Clamp()
 	{
@@ -44,6 +49,8 @@ struct FCityParams
 		ZonePeripheryHeight = FMath::Clamp(ZonePeripheryHeight, 0.1, 5.0);
 		ZoneCenterDensity = FMath::Clamp(ZoneCenterDensity, 0.0, 2.0);
 		ZonePeripheryDensity = FMath::Clamp(ZonePeripheryDensity, 0.0, 2.0);
+		CrosswalkMinSpacing = FMath::Clamp(CrosswalkMinSpacing, 20.0, 1000.0);
+		CrosswalkWidth = FMath::Clamp(CrosswalkWidth, 2.0, 8.0);
 	}
 };
 
@@ -69,6 +76,9 @@ namespace CityParamNames
 	inline const FName ZonePeripheryHeight = TEXT("ZonePeripheryHeight");
 	inline const FName ZoneCenterDensity = TEXT("ZoneCenterDensity");
 	inline const FName ZonePeripheryDensity = TEXT("ZonePeripheryDensity");
+	inline const FName CrosswalksAtCrossings = TEXT("CrosswalksAtCrossings"); // 1 or 0
+	inline const FName CrosswalkMinSpacing = TEXT("CrosswalkMinSpacing");
+	inline const FName CrosswalkWidth = TEXT("CrosswalkWidth");
 
 	/** Only in PCG_City: version of the code that built the graphs (see FCityContent::GraphVersion). */
 	inline const FName GraphVersion = TEXT("GraphVersion");
